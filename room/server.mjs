@@ -7,7 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { ROOT, listRooms, listArchived, readRoom, post, createRoom, archiveRoom, unarchiveRoom } from "./room.mjs";
 import { initNotify, scan, recentEvents, runStatus, quotaStatus, markSeen, killRun, bootstrapAgent } from "./notify.mjs";
-import { ensureConfigInitialized, hasAnyConfiguredMember, loadCfg, resolveMode, isPaused, setPaused, roomModesSummary, readRoomPresence, setRoomAgentMode, getRoomConfigView, validateAndSaveRoomConfig, markRoomArchived, markRoomUnarchived, getUser, getAllMembers, getMember, saveMembersConfig, getModelPresets, saveModelPresets, getQuotaPanelConfig, saveQuotaPanelConfig, readCodexModelsCache, DRIVER_MODEL_RULES, DRIVER_EFFORTS, BOOTSTRAP_DRIVERS, ROOM_DIR } from "./config.mjs";
+import { ensureConfigInitialized, hasAnyConfiguredMember, loadCfg, isPaused, setPaused, roomModesSummary, readRoomPresence, getRoomConfigView, validateAndSaveRoomConfig, markRoomArchived, markRoomUnarchived, getUser, getAllMembers, getMember, saveMembersConfig, getModelPresets, saveModelPresets, getQuotaPanelConfig, saveQuotaPanelConfig, readCodexModelsCache, DRIVER_MODEL_RULES, DRIVER_EFFORTS, BOOTSTRAP_DRIVERS, ROOM_DIR } from "./config.mjs";
 import { queryQuotaPanel, probeClaudeQuota, buildClaudeStatusLineSnippet } from "./quota-panel.mjs";
 import { buildOnboarding } from "./onboarding.mjs";
 import { readPreviewFile, locateInExplorer, openWithDefaultApp } from "./files.mjs";
@@ -98,7 +98,6 @@ http.createServer(async (req, res) => {
         quota: quotaStatus(),
         modes: roomModesSummary(c, names),
         presence: validRoom ? readRoomPresence(validRoom, c) : {},
-        ...(validRoom ? { claudeMode: resolveMode(c.rooms?.[validRoom], "Claude") } : {}),
       });
     }
     if (req.method === "GET" && u.pathname === "/api/members") {
@@ -154,16 +153,6 @@ http.createServer(async (req, res) => {
       const next = setPaused(b.paused);
       broadcast({ list: true });
       return send(res, 200, { ok: true, paused: next });
-    }
-    if (req.method === "POST" && u.pathname === "/api/claude-watch") {
-      const b = await body(req);
-      if (!b.room) return send(res, 400, { error: "缺少 room 参数" });
-      readRoom(b.room); // 校验房间存在
-      const curMode = resolveMode(loadCfg().rooms?.[b.room], "Claude");
-      if (curMode === "headless") return send(res, 400, { error: "本房间 Claude 当前为后台唤起（headless），不能用桌面等待开关覆盖" });
-      const nextMode = b.enabled ? "wait" : "off";
-      setRoomAgentMode(b.room, "Claude", nextMode);
-      return send(res, 200, { room: b.room, mode: nextMode, enabled: nextMode === "wait" });
     }
     if (req.method === "GET" && u.pathname === "/api/onboarding") {
       const room = u.searchParams.get("room");

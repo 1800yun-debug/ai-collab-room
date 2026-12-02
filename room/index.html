@@ -172,7 +172,6 @@ textarea:focus { outline: 1px solid var(--yun); border-color: var(--yun); }
 .run.over { border-color: #c0392b; color: #c0392b; }
 .run-x { border: 0; background: none; color: inherit; cursor: pointer; font-size: 13px; line-height: 1; padding: 0 2px; opacity: .75; }
 .run-x:hover { opacity: 1; color: #c0392b; }
-#status label { display: inline-flex; gap: 4px; align-items: center; cursor: pointer; }
 #toast { position: fixed; right: 16px; bottom: 16px; background: var(--accent); color: var(--bg); padding: 6px 12px; border-radius: 6px; font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 40; }
 
 /* 右侧抽屉（房间设置 / 文件预览） */
@@ -353,8 +352,7 @@ dialog.ui-modal::backdrop { background: rgba(0,0,0,.35); }
   </div>
   <footer id="foot">
     <div id="status">
-      <span id="runs">运行中：无</span><span id="quota" style="margin-left:12px;color:var(--muted)"></span><span class="sp" style="flex:1"></span>
-      <label id="cw-wrap" title="勾上后，本房间 @Claude 通过 claude-wait.mjs 自动送达（改写本房间 Claude 的 mode：wait ↔ off）"><input type="checkbox" id="cw"> 本房间 @Claude 自动送达</label>
+      <span id="runs">运行中：无</span><span id="quota" style="margin-left:12px;color:var(--muted)"></span>
     </div>
     <textarea id="box" placeholder="以“我”的身份发言。Ctrl+Enter 发送。长内容放文件，这里贴路径。"></textarea>
     <div class="row">
@@ -959,15 +957,6 @@ function syncUserTextUI() {
   $("#box").placeholder = `以“${currentUser.name}”的身份发言。Ctrl+Enter 发送。长内容放文件，这里贴路径。`;
   const cAuto = $("#c-auto");
   if (cAuto) cAuto.placeholder = `留空表示：只有${currentUser.name}的话算指令，动手等${currentUser.name}点头`;
-  const cwWrap = $("#cw-wrap");
-  const hasClaude = visibleMembers().some(m => m.id === "Claude");
-  if (cwWrap) {
-    cwWrap.style.display = hasClaude ? "inline-flex" : "none";
-    const claudeName = memberName("Claude");
-    if (cwWrap.lastChild && cwWrap.lastChild.nodeType === 3) {
-      cwWrap.lastChild.textContent = ` 本房间 @${claudeName} 自动送达`;
-    }
-  }
 }
 function rerenderMessagesInPlace() {
   if (!data || !cur) return;
@@ -1011,7 +1000,7 @@ function applyMembersData(user, members) {
 renderPromptMenu();
 renderAtPills();
 syncUserTextUI();
-let runs = [], runsAt = Date.now(), roomModes = {}, roomPresence = {}, cwBusy = false, statusOk = false;
+let runs = [], runsAt = Date.now(), roomModes = {}, roomPresence = {}, statusOk = false;
 
 function fmtTime(ms) {
   if (!ms) return "";
@@ -1330,7 +1319,6 @@ function syncDrawerPresence() {
 }
 
 function syncRoomModesUI() {
-  const cw = $("#cw"), wrap = $("#cw-wrap");
   const curM = (cur && !curArchived && roomModes[cur]) ? roomModes[cur] : {};
   document.querySelectorAll("footer .dot[data-dot]").forEach(el => {
     const ai = el.dataset.dot;
@@ -1342,16 +1330,6 @@ function syncRoomModesUI() {
   });
   renderMemberStrip();
   if ($("#drawer").classList.contains("open")) syncDrawerPresence();
-  if (!statusOk || !cur || curArchived) { cw.disabled = true; cw.checked = false; return; }
-  const m = curM.Claude || "off";
-  if (m === "headless") {
-    cw.checked = true; cw.disabled = true;
-    wrap.title = "本房间 Claude 当前为后台唤起（headless）";
-  } else {
-    if (!cwBusy) cw.checked = (m === "wait");
-    cw.disabled = false;
-    wrap.title = "勾上后，本房间 @Claude 通过 claude-wait.mjs 自动送达（切换 mode：wait ↔ off）";
-  }
 }
 
 // ---- 房间列表与未读徽章（3c：最后发言人·时间 + 未读数字 + @云 左侧竖条）----
@@ -2720,30 +2698,13 @@ async function loadStatus() {
     drawQuota(st.quota || {});
     syncRoomModesUI();
   } catch {
-    runs = []; statusOk = false; $("#runs").textContent = "运行中：（服务还没更新，重启房间服务后显示）"; $("#cw").disabled = true;
+    runs = []; statusOk = false; $("#runs").textContent = "运行中：（服务还没更新，重启房间服务后显示）";
     statusFailCount += 1;
     if (statusFailCount >= 2) postToShell({ type: "server-down" });
     return;
   }
   drawRuns();
 }
-$("#cw").onchange = async e => {
-  if (!cur || curArchived) return;
-  const targetRoom = cur, want = e.target.checked;
-  cwBusy = true;
-  try {
-    const res = await j("/api/claude-watch", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ room: targetRoom, enabled: want }) });
-    if (!roomModes[targetRoom]) roomModes[targetRoom] = {};
-    roomModes[targetRoom].Claude = res.mode;
-    const cn = memberName("Claude");
-    toast(want ? `本房间已开：@${cn} 自动送达（wait）` : `本房间已关：@${cn} 改为手动（off）`);
-  } catch (err) {
-    e.target.checked = !want; $("#err").textContent = err.message;
-  } finally {
-    cwBusy = false;
-    syncRoomModesUI();
-  }
-};
 loadStatus(); setInterval(loadStatus, 5000); setInterval(drawRuns, 1000);
 </script>
 </body>
