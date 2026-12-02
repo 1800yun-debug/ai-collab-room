@@ -1,0 +1,2750 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>协作房间</title>
+<style>
+:root {
+  --bg: #f6f5f2; --panel: #ffffff; --surface: #efede7; --line: #e3e0d8; --text: #23211d; --muted: #7a756b;
+  --yun: #3f6fb5; --claude: #c0673b; --dsh: #2f8a6b; --gpt: #7b5bb5; --gemini: #2f8ea6; --accent: #23211d;
+  --at-yun-bg: rgba(217, 119, 6, .085); --at-yun-bar: #d97706;
+  --banner-bg: #fff7e6; --banner-line: #f0c36d; --banner-text: #8a5a00;
+  --pause-bg: #fdecec; --pause-line: #e5a3a3; --pause-text: #9b2c2c;
+  --warn-bg: #fff4e0; --warn-line: #e7be74; --warn-text: #a15c07;
+  --shadow: 0 8px 24px rgba(0, 0, 0, .10);
+}
+:root[data-theme="dark"] {
+  --bg: #1b1a18; --panel: #24231f; --surface: #201f1c; --line: #3a3833; --text: #e9e6df; --muted: #9c968a;
+  --yun: #7fa6e0; --claude: #e39468; --dsh: #6cc3a2; --gpt: #ad92e0; --gemini: #5bc0d8; --accent: #e9e6df;
+  --at-yun-bg: rgba(245, 158, 11, .13); --at-yun-bar: #f59e0b;
+  --banner-bg: #362c18; --banner-line: #6b5220; --banner-text: #f3d28a;
+  --pause-bg: #3b2020; --pause-line: #7a3b3b; --pause-text: #f5b4b4;
+  --warn-bg: #362914; --warn-line: #7a5820; --warn-text: #f5b858;
+  --shadow: 0 10px 28px rgba(0, 0, 0, .38);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #1b1a18; --panel: #24231f; --surface: #201f1c; --line: #3a3833; --text: #e9e6df; --muted: #9c968a;
+    --yun: #7fa6e0; --claude: #e39468; --dsh: #6cc3a2; --gpt: #ad92e0; --gemini: #5bc0d8; --accent: #e9e6df;
+    --at-yun-bg: rgba(245, 158, 11, .13); --at-yun-bar: #f59e0b;
+    --banner-bg: #362c18; --banner-line: #6b5220; --banner-text: #f3d28a;
+    --pause-bg: #3b2020; --pause-line: #7a3b3b; --pause-text: #f5b4b4;
+    --warn-bg: #362914; --warn-line: #7a5820; --warn-text: #f5b858;
+    --shadow: 0 10px 28px rgba(0, 0, 0, .38);
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.6 system-ui, "Microsoft YaHei", sans-serif; height: 100vh; display: flex; overflow: hidden; }
+
+/* ---- 侧栏（3c：卡片层次 + 底部固定区）---- */
+aside.nav { width: 242px; border-right: 1px solid var(--line); padding: 14px 10px 10px; display: flex; flex-direction: column; flex-shrink: 0; min-height: 0; }
+aside.nav h1 { font-size: 15px; margin: 0 6px 10px; letter-spacing: .05em; display: flex; align-items: center; gap: 6px; }
+#rooms { flex: 1; overflow-y: auto; min-height: 0; padding-right: 2px; }
+.room { position: relative; padding: 7px 9px; border-radius: 7px; cursor: pointer; margin-bottom: 3px; border: 1px solid transparent; transition: background .12s; }
+.room:hover { background: var(--panel); }
+.room.on { background: var(--panel); border-color: var(--line); }
+.room.has-at-yun { box-shadow: inset 3px 0 0 var(--at-yun-bar); padding-left: 11px; }
+.room .r-top { display: flex; align-items: center; gap: 5px; }
+.room .r-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 500; }
+.room .r-sub { display: block; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 1px; }
+.r-arch { display: none; border: 0; background: none; padding: 1px 4px; cursor: pointer; font-size: 12px; line-height: 1; color: var(--muted); flex-shrink: 0; border-radius: 4px; }
+.room:hover .r-arch, .room:focus-within .r-arch { display: inline-flex; align-items: center; }
+.r-arch:hover { background: var(--line); color: var(--text); }
+.badge { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--yun); color: #fff; font-size: 11px; font-weight: 600; line-height: 1; flex-shrink: 0; }
+.badge.at-yun { background: var(--at-yun-bar); }
+.nav-ft { border-top: 1px solid var(--line); padding-top: 8px; margin-top: 8px; display: flex; flex-direction: column; gap: 6px; flex-shrink: 0; }
+#newroom, #quota-btn, #members-cfg-btn, #panel-cfg-btn { width: 100%; padding: 6px 8px; border: 1px dashed var(--line); background: none; color: var(--muted); border-radius: 6px; cursor: pointer; font-size: 13px; text-align: center; }
+#newroom:hover, #quota-btn:hover, #members-cfg-btn:hover, #panel-cfg-btn:hover { background: var(--panel); color: var(--text); border-style: solid; }
+#quota-btn, #members-cfg-btn { border-style: solid; }
+#panel-cfg-btn { border-style: solid; display: none; }
+.arch-details { font-size: 13px; color: var(--muted); }
+.arch-details summary { cursor: pointer; padding: 4px 6px; user-select: none; border-radius: 5px; }
+.arch-details summary:hover { background: var(--panel); color: var(--text); }
+#arch-rooms { max-height: 22vh; overflow-y: auto; margin-top: 4px; }
+.arch-details .room { font-size: 13px; opacity: .85; padding: 5px 8px; }
+
+/* ---- 主区与标题栏（3c：成员条 + 复制提示词下拉）---- */
+main { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+header { padding: 10px 20px; border-bottom: 1px solid var(--line); display: flex; gap: 12px; align-items: center; flex-wrap: wrap; background: var(--panel); }
+header h2 { font-size: 16px; margin: 0; min-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.members { display: inline-flex; align-items: center; gap: 8px; flex: 1; min-width: 140px; }
+.m-av { position: relative; width: 30px; height: 30px; border-radius: 50%; border: 1px solid rgba(0,0,0,.10); background: var(--c); color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.38); font-size: 13px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; transition: transform .12s, opacity .12s; flex-shrink: 0; }
+:root[data-theme="dark"] .m-av { border-color: rgba(255,255,255,.18); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .m-av { border-color: rgba(255,255,255,.18); } }
+.m-av:hover { transform: translateY(-1px); }
+.m-av.is-off { opacity: .45; filter: saturate(.5); }
+.m-av.is-running { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--c); animation: pulse 1.6s infinite; }
+@keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .68; } }
+.m-av .m-st { position: absolute; right: -4px; bottom: -4px; font-size: 10px; line-height: 1; background: var(--panel); border-radius: 50%; padding: 1px 2px; box-shadow: 0 0 0 1px var(--line); }
+header .hdr-r { display: inline-flex; gap: 8px; align-items: center; margin-left: auto; }
+header button { font-size: 12px; padding: 5px 10px; border: 1px solid var(--line); background: var(--panel); color: var(--text); border-radius: 6px; cursor: pointer; font-family: inherit; }
+header button:hover { background: var(--surface); }
+header button.btn-cfg { font-weight: 600; border-color: var(--yun); color: var(--yun); }
+header button.btn-cfg:hover { background: var(--yun); color: #fff; }
+
+/* 复制提示词单层 4 行下拉菜单 */
+.dd-wrap { position: relative; display: inline-block; }
+.dd-menu { position: absolute; top: calc(100% + 6px); right: 0; min-width: 228px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px; box-shadow: var(--shadow); display: none; z-index: 25; }
+.dd-menu.open { display: block; }
+.dd-row { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 5px; }
+.dd-row:hover { background: var(--surface); }
+.dd-name { flex: 1; font-size: 13px; display: inline-flex; align-items: center; gap: 6px; }
+.dd-id { font-size: 11px; color: var(--muted); font-weight: 400; }
+.dd-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c); flex-shrink: 0; }
+.dd-row button { padding: 2px 8px; font-size: 12px; border: 1px solid var(--line); background: var(--panel); color: var(--text); border-radius: 4px; cursor: pointer; }
+.dd-row button:hover { border-color: var(--yun); color: var(--yun); }
+
+/* 横幅与提醒栏 */
+#reload-bar, #pause-bar, #setup-bar { display: none; align-items: center; gap: 10px; padding: 6px 20px; font-size: 13px; }
+#reload-bar, #setup-bar { background: var(--banner-bg); border-bottom: 1px solid var(--banner-line); color: var(--banner-text); }
+#pause-bar { background: var(--pause-bg); border-bottom: 1px solid var(--pause-line); color: var(--pause-text); font-weight: 500; }
+#reload-bar.show, #pause-bar.show, #setup-bar.show { display: flex; }
+#reload-bar button, #pause-bar button, #setup-bar button { padding: 3px 10px; border: 1px solid currentColor; background: none; color: inherit; border-radius: 5px; cursor: pointer; font-size: 12px; font-weight: 600; }
+#reload-bar button:hover, #pause-bar button:hover, #setup-bar button:hover { opacity: .8; }
+
+#nt { font-size: 12px; color: var(--muted); padding: 4px 20px; border-bottom: 1px solid var(--line); background: var(--surface); }
+#nt.nt-has-warn { background: var(--warn-bg); border-bottom-color: var(--warn-line); color: var(--warn-text); }
+#nt.clickable { cursor: pointer; }
+#nt.clickable:hover { filter: brightness(.97); }
+.nt-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.nt-txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nt-toggle { flex-shrink: 0; font-size: 11px; color: var(--yun); user-select: none; }
+.nt-list { margin-top: 4px; max-height: 210px; overflow-y: auto; border-top: 1px dashed var(--line); padding-top: 4px; }
+.nt-item { padding: 2px 0; line-height: 1.45; word-break: break-word; }
+.nt-warn { color: var(--warn-text); font-weight: 600; }
+
+/* ---- 消息流（3c：连续合并 + @云 高亮 + 路径操作图标 + 回到底部）---- */
+.log-wrap { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+#log { flex: 1; overflow-y: auto; padding: 14px 20px 24px; }
+.msg { position: relative; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--c); border-radius: 7px; padding: 8px 13px; margin: 10px 0 0; max-width: 920px; }
+.msg:first-of-type { margin-top: 0; }
+.msg.msg-cont { margin-top: -1px; border-top-style: dashed; border-top-left-radius: 0; border-top-right-radius: 0; padding-top: 6px; }
+.msg.has-next { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.msg.msg-at-yun { background: var(--at-yun-bg); }
+.msg .h { font-size: 12px; color: var(--muted); margin-bottom: 3px; display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.msg .h b { color: var(--c); font-size: 13px; }
+.msg .h .to-tag { color: var(--muted); }
+.msg .h .to-tag.to-yun { color: var(--at-yun-bar); font-weight: 600; }
+.msg .cont-n { position: absolute; top: 5px; right: 10px; font-size: 11px; color: var(--muted); opacity: .65; user-select: none; }
+.msg:hover .cont-n { opacity: 1; }
+.msg .t { white-space: pre-wrap; word-break: break-word; }
+.msg pre { background: var(--bg); padding: 7px 10px; border-radius: 5px; overflow-x: auto; white-space: pre; border: 1px solid var(--line); }
+.msg code { background: var(--bg); padding: 0 4px; border-radius: 3px; font-size: .93em; }
+.fpath-grp { display: inline-flex; align-items: baseline; gap: 2px; max-width: 100%; }
+.msg a.fpath { color: var(--yun); text-decoration: underline; text-decoration-style: dotted; cursor: pointer; }
+.msg a.fpath:hover { text-decoration-style: solid; }
+.fpath-btn { border: 0; background: none; padding: 0 2px; cursor: pointer; font-size: 12px; line-height: 1; opacity: .7; vertical-align: baseline; border-radius: 3px; }
+.fpath-btn:hover { opacity: 1; background: var(--surface); }
+.who-云 { --c: var(--yun); } .who-Claude { --c: var(--claude); } .who-DSH { --c: var(--dsh); } .who-GPT { --c: var(--gpt); } .who-Gemini { --c: var(--gemini); }
+.pre { color: var(--muted); font-size: 13px; white-space: pre-wrap; margin-bottom: 12px; padding: 8px 12px; background: var(--surface); border-radius: 6px; max-width: 920px; }
+
+#scroll-bottom { position: absolute; right: 24px; bottom: 14px; display: none; align-items: center; gap: 5px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 18px; background: var(--panel); color: var(--text); font-size: 12px; font-weight: 600; cursor: pointer; box-shadow: var(--shadow); z-index: 10; }
+#scroll-bottom.show { display: inline-flex; }
+#scroll-bottom.has-new { border-color: var(--yun); color: var(--yun); }
+#scroll-bottom:hover { background: var(--surface); }
+
+/* ---- 发言区（3c：彩色 @ 胶囊 + 快捷键提示）---- */
+footer { border-top: 1px solid var(--line); padding: 10px 20px 12px; background: var(--panel); }
+textarea { width: 100%; min-height: 76px; max-height: 220px; resize: vertical; padding: 8px 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); color: var(--text); font: inherit; }
+textarea:focus { outline: 1px solid var(--yun); border-color: var(--yun); }
+.row { display: flex; gap: 8px; align-items: center; margin-top: 7px; font-size: 13px; color: var(--muted); flex-wrap: wrap; }
+.row .sp { flex: 1; }
+.at-pills { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.at-pill { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 14px; border: 1px solid var(--line); background: var(--bg); color: var(--text); cursor: pointer; font-size: 12px; user-select: none; transition: background .12s, border-color .12s; }
+.at-pill input { position: absolute; opacity: 0; pointer-events: none; width: 0; height: 0; }
+.at-pill .p-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--c); flex-shrink: 0; }
+.at-pill:hover { border-color: var(--c); }
+.at-pill:has(input:checked) { background: var(--c); border-color: var(--c); color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.35); font-weight: 600; }
+.at-pill:has(input:checked) .p-dot { background: #fff; }
+.at-pill:has(input:checked) .dot { color: #fff; opacity: .95; }
+.dot { font-size: 11px; }
+.st-wait-on { color: #2f8a6b; font-weight: 600; }
+.st-wait-off { color: var(--muted); }
+.kbd-hint { font-size: 11px; color: var(--muted); padding: 2px 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); font-family: Consolas, monospace; }
+#send { padding: 6px 18px; border: 0; border-radius: 6px; background: var(--accent); color: var(--bg); cursor: pointer; font: inherit; font-weight: 500; }
+#send:hover { opacity: .9; }
+#err, #c-err, #f-err { color: #c0392b; font-size: 13px; }
+#status { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+.run { display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px 1px 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); font-variant-numeric: tabular-nums; }
+.run.warn { border-color: #d39b2a; color: #b07812; }
+.run.over { border-color: #c0392b; color: #c0392b; }
+.run-x { border: 0; background: none; color: inherit; cursor: pointer; font-size: 13px; line-height: 1; padding: 0 2px; opacity: .75; }
+.run-x:hover { opacity: 1; color: #c0392b; }
+#status label { display: inline-flex; gap: 4px; align-items: center; cursor: pointer; }
+#toast { position: fixed; right: 16px; bottom: 16px; background: var(--accent); color: var(--bg); padding: 6px 12px; border-radius: 6px; font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 40; }
+
+/* 右侧抽屉（房间设置 / 文件预览） */
+.drawer-mask { position: fixed; inset: 0; background: rgba(0,0,0,.28); display: none; z-index: 20; }
+.drawer-mask.open { display: block; }
+.drawer { position: fixed; top: 0; right: 0; bottom: 0; width: 440px; max-width: 96vw; background: var(--panel); border-left: 1px solid var(--line); display: none; flex-direction: column; z-index: 30; box-shadow: -4px 0 20px rgba(0,0,0,.15); }
+.drawer.wide { width: 640px; }
+.drawer.open { display: flex; }
+.drawer-hd { padding: 12px 16px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 8px; }
+.drawer-hd h3 { margin: 0; font-size: 15px; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.drawer-sub { padding: 6px 16px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--muted); word-break: break-all; }
+.drawer-bd { flex: 1; overflow-y: auto; padding: 14px 16px; font-size: 13px; }
+.drawer-bd h4 { margin: 14px 0 8px; font-size: 13px; color: var(--muted); border-bottom: 1px solid var(--line); padding-bottom: 4px; }
+.drawer-bd h4:first-child { margin-top: 0; }
+.file-pre { margin: 0; white-space: pre-wrap; word-break: break-word; font: 13px/1.55 Consolas, "Cascadia Mono", monospace; background: var(--bg); padding: 10px 12px; border-radius: 6px; border: 1px solid var(--line); }
+.fld { margin-bottom: 10px; }
+.fld label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 3px; }
+.fld input[type=text], .fld input[type=number], .fld textarea, .fld select { width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 5px; background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, "Microsoft YaHei", sans-serif; }
+.fld textarea { min-height: 54px; }
+.cap-row { display: flex; gap: 10px; align-items: center; }
+.cap-row input[type=number] { width: 110px; }
+.onb-list { margin-top: 4px; font-size: 12px; line-height: 1.5; }
+.onb-list .ok { color: #2f8a6b; font-weight: bold; }
+.onb-list .bad { color: #c0392b; font-weight: bold; }
+.ai-card { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; margin-bottom: 8px; transition: box-shadow .25s, border-color .25s; }
+.ai-card.flash { border-color: var(--yun); box-shadow: 0 0 0 2px var(--yun); }
+.ai-card .ai-hd { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; flex-wrap: wrap; }
+.ai-card .ai-hd b { font-size: 13px; min-width: 60px; }
+.ai-card .ai-st { font-size: 11px; color: var(--muted); white-space: nowrap; }
+.ai-card .ai-st.st-wait-on { color: #2f8a6b; font-weight: 600; }
+.ai-card .ai-hd select { flex: 1; min-width: 130px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); color: var(--text); font-size: 12px; }
+.ai-card .ai-grid { display: flex; flex-direction: column; gap: 6px; }
+.ai-card .ai-model-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ai-card .ai-model-row select { flex: 1; min-width: 170px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); color: var(--text); font-size: 12px; }
+.ai-card .ai-model-custom { margin-top: 4px; }
+.ai-card .ai-model-tip { font-size: 11px; color: var(--muted); margin-top: 2px; }
+.ai-card .ai-effort-tip { font-size: 11px; color: var(--muted); margin-top: 3px; }
+.ai-card input { padding: 4px 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); color: var(--text); font-size: 12px; width: 100%; }
+.ai-card input:disabled, .ai-card select:disabled { opacity: .55; cursor: not-allowed; background: var(--surface); color: var(--muted); }
+.ai-pres-sid { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; }
+.ai-pres-sid code { font-family: Consolas, "Cascadia Mono", monospace; font-size: 11px; padding: 1px 5px; background: var(--panel); border: 1px solid var(--line); border-radius: 3px; color: var(--text); }
+.btn-mini { padding: 1px 6px; font-size: 11px; border: 1px solid var(--line); border-radius: 3px; background: var(--panel); color: var(--text); cursor: pointer; font-family: inherit; }
+.btn-mini:hover { border-color: var(--yun); color: var(--yun); }
+.ai-gpt-row { display: flex; align-items: flex-start; gap: 8px; margin-top: 6px; flex-wrap: wrap; }
+.ai-sub-lbl { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); }
+.ai-sub-lbl select { width: auto; min-width: 90px; padding: 3px 6px; font-size: 12px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); color: var(--text); }
+.ai-boot-box { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.btn-boot { padding: 3px 9px; font-size: 12px; }
+.btn-boot:disabled { opacity: .6; cursor: not-allowed; }
+.ai-boot-note { font-size: 11px; color: var(--muted); line-height: 1.35; }
+.mp-sec { margin-bottom: 12px; }
+.mp-sec h4 { margin: 0 0 6px; font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--line); padding-bottom: 3px; display: flex; align-items: center; justify-content: space-between; }
+.mp-item { display: flex; align-items: center; gap: 5px; margin-bottom: 4px; }
+.mp-name { flex: 1; font-family: Consolas, "Cascadia Mono", monospace; font-size: 12px; padding: 3px 7px; border-radius: 4px; background: var(--surface); border: 1px solid var(--line); word-break: break-all; }
+.mp-empty { font-size: 12px; color: var(--muted); margin: 2px 0 6px; }
+.mp-add-row { display: flex; align-items: center; gap: 6px; margin-top: 5px; flex-wrap: wrap; }
+.mp-add-row input[type=text] { flex: 1; min-width: 170px; margin-top: 0; padding: 4px 7px; font-size: 12px; }
+.mp-fmt { font-size: 11px; color: var(--muted); margin-top: 3px; }
+.ai-card .ai-hint { font-size: 11px; color: var(--muted); margin-top: 4px; }
+.ai-card .warn { font-size: 11px; color: #b07812; margin-top: 4px; }
+.drawer-ft { padding: 10px 16px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
+.drawer-ft .bar { display: flex; gap: 8px; align-items: center; }
+.drawer-ft .bar .sp { flex: 1; }
+.btn-pri { padding: 6px 14px; border: 0; border-radius: 5px; background: var(--accent); color: var(--bg); cursor: pointer; font-size: 13px; }
+.btn-sub { padding: 5px 10px; border: 1px solid var(--line); border-radius: 5px; background: var(--panel); color: var(--text); cursor: pointer; font-size: 12px; }
+.btn-arch { padding: 5px 10px; border: 1px solid #d39b2a; border-radius: 5px; background: none; color: #b07812; cursor: pointer; font-size: 12px; }
+.hint { font-size: 12px; color: var(--muted); }
+dialog.ui-modal { border: 1px solid var(--line); border-radius: 10px; padding: 0; width: 400px; max-width: 92vw; background: var(--panel); color: var(--text); box-shadow: 0 12px 36px rgba(0,0,0,.22); }
+dialog.ui-modal.wide { width: 580px; }
+dialog.ui-modal::backdrop { background: rgba(0,0,0,.35); }
+.ui-modal-hd { padding: 12px 16px; border-bottom: 1px solid var(--line); font-weight: 600; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+.ui-modal-hd span { flex: 1; }
+.ui-modal-bd { padding: 14px 16px; font-size: 13px; white-space: pre-wrap; word-break: break-word; max-height: 70vh; overflow-y: auto; }
+.ui-modal-bd.form-bd { white-space: normal; }
+.ui-modal-bd input, .ui-modal-bd textarea { width: 100%; margin-top: 8px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 5px; background: var(--bg); color: var(--text); font: inherit; }
+.ui-modal-bd textarea { min-height: 110px; resize: vertical; }
+.ui-modal-ft { padding: 10px 16px; border-top: 1px solid var(--line); display: flex; justify-content: flex-end; gap: 8px; align-items: center; }
+.mem-sec { margin-bottom: 14px; }
+.mem-sec h4 { margin: 0 0 8px; font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--line); padding-bottom: 4px; }
+.mem-user-row, .mem-row, .mem-add-row { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; flex-wrap: wrap; }
+.mem-id-tag { font-family: Consolas, "Cascadia Mono", monospace; font-size: 12px; padding: 3px 7px; border-radius: 4px; background: var(--surface); border: 1px solid var(--line); color: var(--muted); min-width: 72px; text-align: center; }
+.mem-row.is-hidden { opacity: .55; }
+.mem-row input[type=text], .mem-user-row input[type=text], .mem-add-row input[type=text] { width: auto; flex: 1; min-width: 90px; margin-top: 0; padding: 5px 7px; font-size: 12px; }
+.mem-row input[type=color], .mem-user-row input[type=color], .mem-add-row input[type=color] { width: 32px; height: 28px; padding: 1px 2px; margin-top: 0; cursor: pointer; flex-shrink: 0; border-radius: 4px; border: 1px solid var(--line); background: var(--bg); }
+.mem-row select, .mem-add-row select { padding: 4px 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--text); font-size: 12px; min-width: 128px; }
+.mem-row .btn-mini { min-width: 64px; text-align: center; padding: 3px 6px; }
+.mem-err { color: #c0392b; font-size: 12px; flex: 1; }
+.drawer-sec-hd { display: flex; align-items: center; justify-content: space-between; margin: 14px 0 8px; border-bottom: 1px solid var(--line); padding-bottom: 4px; }
+.drawer-sec-hd h4 { margin: 0; border: 0; padding: 0; }
+/* ---- F7 额度小窗与设置 ---- */
+#quota.clickable { cursor: pointer; text-decoration: underline dotted transparent; }
+#quota.clickable:hover { color: var(--text); text-decoration-color: currentColor; }
+.q-list { display: flex; flex-direction: column; gap: 10px; }
+.q-card { background: var(--bg); border: 1px solid var(--line); border-left: 3px solid var(--c, var(--muted)); border-radius: 7px; padding: 10px 12px; }
+.q-hd { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
+.q-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c, var(--muted)); flex-shrink: 0; }
+.q-name { font-weight: 600; font-size: 14px; }
+.q-drv { font-size: 11px; color: var(--muted); font-family: Consolas, "Cascadia Mono", monospace; padding: 0 5px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); }
+.q-badges { margin-left: auto; display: inline-flex; gap: 5px; align-items: center; flex-wrap: wrap; }
+.q-tag { font-size: 11px; padding: 1px 6px; border-radius: 4px; border: 1px solid var(--line); color: var(--muted); background: var(--panel); }
+.q-tag.src { border-color: var(--c, var(--line)); color: var(--text); background: var(--surface); font-weight: 500; }
+.q-tag.warn { border-color: var(--warn-line); background: var(--warn-bg); color: var(--warn-text); font-weight: 600; }
+.q-probe-btn { padding: 2px 8px; font-size: 11px; line-height: 1.4; }
+.q-probe-note { font-size: 11px; color: var(--muted); line-height: 1.45; margin: -2px 0 6px; }
+.q-probe-msg { margin-top: 6px; padding: 6px 8px; border-radius: 5px; font-size: 11px; line-height: 1.45; border: 1px solid var(--line); background: var(--surface); color: var(--muted); }
+.q-probe-msg.ok { border-color: rgba(47,138,107,.35); background: rgba(47,138,107,.08); color: var(--text); }
+.q-probe-msg.warn { border-color: var(--warn-line); background: var(--warn-bg); color: var(--warn-text); }
+.q-sub { font-size: 11px; color: var(--muted); margin-bottom: 6px; }
+.q-rows { display: flex; flex-direction: column; gap: 7px; }
+.q-row-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 12px; }
+.q-row-lbl { font-weight: 500; }
+.q-row-val { font-variant-numeric: tabular-nums; color: var(--text); }
+.q-row-rst { font-size: 11px; color: var(--muted); margin-left: 6px; }
+.q-bar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; margin-top: 3px; }
+.q-bar-fill { height: 100%; border-radius: 3px; background: var(--c, var(--yun)); transition: width .2s; }
+.q-bar-fill.ok { background: #2f8a6b; }
+.q-bar-fill.warn { background: #d9822b; }
+.q-bar-fill.hot { background: #c0392b; }
+.q-bal-main { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.25; }
+.q-bal-meta { font-size: 12px; color: var(--muted); margin-top: 3px; display: flex; gap: 12px; flex-wrap: wrap; }
+.q-fail { padding: 7px 9px; border-radius: 5px; background: var(--surface); border: 1px dashed var(--line); font-size: 12px; color: var(--muted); line-height: 1.5; }
+.q-fail b { color: var(--text); font-weight: 600; }
+.q-hint { font-size: 11px; color: var(--muted); margin-top: 4px; line-height: 1.45; }
+.q-stale { font-size: 11px; color: var(--warn-text); margin-top: 5px; }
+.q-ft { margin-top: 6px; padding-top: 5px; border-top: 1px dashed var(--line); display: flex; justify-content: space-between; gap: 8px; font-size: 11px; color: var(--muted); flex-wrap: wrap; }
+.q-empty { text-align: center; padding: 20px 12px; color: var(--muted); font-size: 13px; }
+.qs-chk { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border-radius: 6px; background: var(--bg); border: 1px solid var(--line); margin-bottom: 8px; cursor: pointer; }
+.qs-chk.sub { margin-left: 22px; margin-top: -2px; background: var(--surface); }
+.qs-chk.disabled { opacity: .55; cursor: not-allowed; }
+.qs-chk input { width: auto; margin: 3px 0 0; flex-shrink: 0; }
+.qs-chk span { display: block; line-height: 1.45; }
+.qs-chk small { display: block; font-size: 11px; color: var(--muted); margin-top: 2px; }
+.qs-chk small.warn { color: var(--warn-text); }
+.qs-details { margin: -2px 0 10px 22px; font-size: 12px; color: var(--muted); }
+.qs-details summary { cursor: pointer; user-select: none; padding: 3px 0; }
+.qs-code { margin: 6px 0; padding: 8px 10px; border-radius: 5px; background: var(--bg); border: 1px solid var(--line); font: 11px/1.45 Consolas, "Cascadia Mono", monospace; white-space: pre-wrap; word-break: break-all; color: var(--text); }
+@media (max-width: 760px) { body { flex-direction: column; } aside.nav { width: auto; border-right: 0; border-bottom: 1px solid var(--line); max-height: 30vh; } #log, header, footer { padding-left: 14px; padding-right: 14px; } }
+</style>
+</head>
+<body>
+<aside class="nav">
+  <h1>协作房间</h1>
+  <div id="rooms"></div>
+  <div class="nav-ft">
+    <button id="newroom" type="button">＋ 新房间</button>
+    <details id="arch-box" class="arch-details">
+      <summary>已归档（<span id="arch-cnt">0</span>）</summary>
+      <div id="arch-rooms"></div>
+    </details>
+    <button id="quota-btn" type="button">📊 额度</button>
+    <button id="members-cfg-btn" type="button">👥 成员与称呼</button>
+    <button id="panel-cfg-btn" type="button">⚙ 面板设置</button>
+  </div>
+</aside>
+<main>
+  <header>
+    <h2 id="title">选一个房间</h2>
+    <div id="members" class="members" aria-label="成员在线状态"></div>
+    <span id="hdr-active" class="hdr-r">
+      <span class="dd-wrap" id="prompt-dd">
+        <button id="prompt-btn" type="button">📋 复制提示词 ▾</button>
+        <div id="prompt-menu" class="dd-menu" role="menu"></div>
+      </span>
+      <button id="cfg-btn" class="btn-cfg" type="button">⚙ 房间设置</button>
+    </span>
+    <span id="hdr-arch" class="hdr-r" style="display:none">
+      <span style="font-size:12px;color:var(--muted)">已归档（只读）</span>
+      <button id="unarch-btn" type="button">恢复</button>
+    </span>
+  </header>
+  <div id="reload-bar"></div>
+  <div id="setup-bar"><span>欢迎使用协作房间：新建或选一个房间后，去右上角「⚙ 房间设置」接入成员，或在「👥 成员与称呼」自定义称呼。</span><button id="setup-go" type="button">去设置</button><button id="setup-dismiss" type="button">我知道了</button></div>
+  <div id="pause-bar"><span>⏸ 自动唤起已暂停（暂停期间的新 @ 不会自动送达）</span><button id="resume-btn" type="button">恢复</button></div>
+  <div id="nt"><div class="nt-row"><span class="nt-txt">提醒：暂无</span></div></div>
+  <div class="log-wrap">
+    <div id="log"></div>
+    <button id="scroll-bottom" type="button">↓ 回到底部</button>
+  </div>
+  <footer id="foot">
+    <div id="status">
+      <span id="runs">运行中：无</span><span id="quota" style="margin-left:12px;color:var(--muted)"></span><span class="sp" style="flex:1"></span>
+      <label id="cw-wrap" title="勾上后，本房间 @Claude 通过 claude-wait.mjs 自动送达（改写本房间 Claude 的 mode：wait ↔ off）"><input type="checkbox" id="cw"> 本房间 @Claude 自动送达</label>
+    </div>
+    <textarea id="box" placeholder="以“我”的身份发言。Ctrl+Enter 发送。长内容放文件，这里贴路径。"></textarea>
+    <div class="row">
+      <span>@</span>
+      <span id="at-pills" class="at-pills"></span>
+      <span id="err"></span><span class="sp"></span>
+      <span class="kbd-hint">Ctrl+Enter</span>
+      <button id="send" type="button">发送</button>
+    </div>
+  </footer>
+</main>
+
+<div id="drawer-mask" class="drawer-mask"></div>
+<aside id="drawer" class="drawer" aria-label="房间设置">
+  <div class="drawer-hd">
+    <h3 id="drawer-title">⚙ 房间设置</h3>
+    <button id="drawer-close" class="btn-sub" type="button">关闭</button>
+  </div>
+  <div class="drawer-bd">
+    <h4>房间设置</h4>
+    <div class="fld">
+      <label for="c-cwd">工作目录（cwd，已存在的绝对目录）</label>
+      <input type="text" id="c-cwd" placeholder="例如 D:\projects\my-app">
+    </div>
+    <div class="fld">
+      <label for="c-extra">附加目录（extraDirs，一行一个已存在的绝对目录）</label>
+      <textarea id="c-extra" placeholder="D:\projects\my-app&#10;D:\docs"></textarea>
+    </div>
+    <div class="fld">
+      <label for="c-onb">必读文件（onboardingFiles，一行一个绝对路径）</label>
+      <textarea id="c-onb" placeholder="D:\projects\my-app\README.md"></textarea>
+      <div id="c-onb-check" class="onb-list"></div>
+    </div>
+    <div class="fld">
+      <label for="c-auto">授权口径（autonomy，留空走默认规矩）</label>
+      <textarea id="c-auto" placeholder="留空表示：只有我的话算指令，动手等我点头"></textarea>
+    </div>
+    <div class="fld">
+      <label>防刷屏上限（chainCap，留空走全局默认）</label>
+      <div class="cap-row">
+        <input type="number" id="c-cap" min="1" step="1" placeholder="默认不限">
+        <label style="display:inline-flex;gap:4px;align-items:center;margin:0;cursor:pointer"><input type="checkbox" id="c-cap-inf"> 不限</label>
+      </div>
+    </div>
+    <div class="fld">
+      <label for="c-ctx-before">唤醒前文条数（contextBefore，0～20，默认 3）</label>
+      <input type="number" id="c-ctx-before" min="0" max="20" step="1" placeholder="默认 3">
+    </div>
+
+    <div class="drawer-sec-hd">
+      <h4>成员接入卡片</h4>
+      <span style="display:inline-flex;gap:6px;align-items:center">
+        <button id="c-manage-models" class="btn-mini" type="button">📋 模型列表</button>
+        <button id="c-manage-members" class="btn-mini" type="button">👥 成员与称呼</button>
+      </span>
+    </div>
+    <div id="c-agents"></div>
+    <div class="hint">更多字段（writableRoots、超时等）请直接改 notify.json</div>
+  </div>
+  <div class="drawer-ft">
+    <div id="c-err"></div>
+    <div class="bar">
+      <button id="c-archive" class="btn-arch" type="button">归档本房间</button>
+      <span class="sp"></span>
+      <button id="c-save" class="btn-pri" type="button">保存设置</button>
+    </div>
+  </div>
+</aside>
+
+<aside id="file-drawer" class="drawer wide" aria-label="文件只读预览">
+  <div class="drawer-hd">
+    <h3 id="f-title">文件预览</h3>
+    <button id="f-open-default" class="btn-sub" type="button" style="display:none">用默认程序打开</button>
+    <button id="f-locate" class="btn-sub" type="button">在资源管理器中定位</button>
+    <button id="f-close" class="btn-sub" type="button">关闭</button>
+  </div>
+  <div id="f-path" class="drawer-sub"></div>
+  <div class="drawer-bd">
+    <div id="f-err"></div>
+    <pre id="f-body" class="file-pre" style="display:none"></pre>
+  </div>
+</aside>
+
+<div id="toast"></div>
+<dialog id="ui-modal" class="ui-modal">
+  <div class="ui-modal-hd"><span id="m-title">提示</span></div>
+  <div class="ui-modal-bd">
+    <div id="m-msg"></div>
+    <input type="text" id="m-input" style="display:none">
+    <textarea id="m-text" style="display:none" readonly></textarea>
+  </div>
+  <div class="ui-modal-ft">
+    <button id="m-cancel" class="btn-sub" type="button">取消</button>
+    <button id="m-ok" class="btn-pri" type="button">确定</button>
+  </div>
+</dialog>
+
+<dialog id="members-modal" class="ui-modal wide" aria-label="成员与称呼">
+  <div class="ui-modal-hd">
+    <span>👥 成员与称呼</span>
+    <button id="mem-close-x" class="btn-sub" type="button">关闭</button>
+  </div>
+  <div class="ui-modal-bd form-bd">
+    <div class="mem-sec">
+      <h4>我的称呼（id 固定用于房间记录，称呼可随时改）</h4>
+      <div class="mem-user-row">
+        <span class="mem-id-tag" id="mem-u-id" title="用户 id，定下来不要改">我</span>
+        <input type="text" id="mem-u-name" placeholder="你的显示称呼">
+        <input type="color" id="mem-u-color" title="你的代表色">
+      </div>
+    </div>
+    <div class="mem-sec">
+      <h4>AI 成员（隐藏后历史消息仍正常显示；选 none 走桌面等待）</h4>
+      <div id="mem-list"></div>
+    </div>
+    <div class="mem-sec">
+      <h4>＋ 新增成员（id 仅限 ASCII 字母/数字/横线，定下来不要改）</h4>
+      <div class="mem-add-row">
+        <input type="text" id="mem-new-id" placeholder="id（如 Kimi）" style="max-width:110px">
+        <input type="text" id="mem-new-name" placeholder="称呼（如 Kimi）">
+        <input type="color" id="mem-new-color" value="#c87d2e" title="代表色">
+        <select id="mem-new-driver" title="后台唤起驱动">
+          <option value="none" selected>none（桌面等待）</option>
+          <option value="claude">claude</option>
+          <option value="codex">codex</option>
+          <option value="agy">agy</option>
+          <option value="dsh">dsh</option>
+        </select>
+        <button id="mem-add-btn" class="btn-sub" type="button">添加</button>
+      </div>
+    </div>
+  </div>
+  <div class="ui-modal-ft">
+    <span id="mem-err" class="mem-err"></span>
+    <button id="mem-cancel" class="btn-sub" type="button">取消</button>
+    <button id="mem-save" class="btn-pri" type="button">保存</button>
+  </div>
+</dialog>
+
+<dialog id="models-modal" class="ui-modal wide" aria-label="模型列表">
+  <div class="ui-modal-hd">
+    <span>📋 模型列表</span>
+    <button id="mp-close-x" class="btn-sub" type="button">关闭</button>
+  </div>
+  <div class="ui-modal-bd form-bd">
+    <div class="hint" style="margin-bottom:10px">按驱动维护卡片下拉里的预设模型。删除预设不影响已经在用它的卡片（卡片会自动保留为“自定义”）。</div>
+    <div id="mp-sections"></div>
+  </div>
+  <div class="ui-modal-ft">
+    <span id="mp-err" class="mem-err"></span>
+    <button id="mp-cancel" class="btn-sub" type="button">取消</button>
+    <button id="mp-save" class="btn-pri" type="button">保存模型列表</button>
+  </div>
+</dialog>
+
+<dialog id="quota-modal" class="ui-modal wide" aria-label="额度">
+  <div class="ui-modal-hd">
+    <span>📊 额度</span>
+    <button id="q-refresh" class="btn-sub" type="button">↻ 刷新</button>
+    <button id="q-cfg-btn" class="btn-sub" type="button">⚙ 开关设置</button>
+    <button id="q-close-x" class="btn-sub" type="button">关闭</button>
+  </div>
+  <div class="ui-modal-bd form-bd">
+    <div id="q-body" class="q-list"><div class="q-empty">正在读取额度…</div></div>
+  </div>
+  <div class="ui-modal-ft">
+    <span id="q-foot" class="hint" style="margin-right:auto">仅打开或点刷新时查询，关闭后不轮询</span>
+    <button id="q-close" class="btn-sub" type="button">关闭</button>
+  </div>
+</dialog>
+
+<dialog id="quota-settings-modal" class="ui-modal wide" aria-label="额度显示开关">
+  <div class="ui-modal-hd">
+    <span>⚙ 额度显示设置</span>
+    <button id="qs-close-x" class="btn-sub" type="button">关闭</button>
+  </div>
+  <div class="ui-modal-bd form-bd">
+    <div class="hint" style="margin-bottom:10px">按需勾选要在「📊 额度」里展示的成员（仅打开或手动刷新时查询，不做后台高频轮询）。</div>
+    <label class="qs-chk">
+      <input type="checkbox" id="qs-codex">
+      <span>Codex 额度<small>只读 ~/.codex/sessions 本地会话记录（5 小时 / 周额度，无网络请求）</small></span>
+    </label>
+    <label class="qs-chk">
+      <input type="checkbox" id="qs-dsh">
+      <span>DSH 余额<small>检测到环境变量 DEEPSEEK_API_KEY 时查 DeepSeek 官方 /user/balance（密钥仅在服务端内存使用，不出本机）；未配置时只读 ~/.dsh/.dshw-usage.json 兜底</small></span>
+    </label>
+    <label class="qs-chk">
+      <input type="checkbox" id="qs-agy">
+      <span>Antigravity（agy）额度<small>默认只读 agy-pet 本地实时快照（pet_live.json，零令牌）</small></span>
+    </label>
+    <label class="qs-chk sub" id="qs-agy-rpc-wrap">
+      <input type="checkbox" id="qs-agy-rpc">
+      <span>无快照时允许直连 Antigravity 本地服务（非官方接口）<small class="warn">⚠ 非官方接口：读取本机 daemon 临时令牌调用内部只读接口，可能随 Antigravity 版本更新失效；默认关闭</small></span>
+    </label>
+    <label class="qs-chk">
+      <input type="checkbox" id="qs-claude">
+      <span>Claude Code 额度<small>只读 room\state\claude-quota.json（桌面端 Code 标签页不触发 statusLine，需配合下方手动探测；终端 CLI 可配 statusLine 顺带记录）</small></span>
+    </label>
+    <label class="qs-chk sub" id="qs-claude-probe-wrap">
+      <input type="checkbox" id="qs-claude-probe">
+      <span>允许探测 Claude 额度（每次会消耗少量额度）
+        <small>① 探测做法与消耗：点「🔍 探测」后在后台用 Haiku 跑一次极短无头问答来读取额度，每次消耗少量 Claude 额度（实测约 640 token；禁工具、不保存探测会话、60 秒冷却、不做后台定时探测），默认关闭。</small>
+        <small>② 为什么需要探测：Claude Code 不会在本地保存额度，且 Claude 桌面应用的 Code 标签页不会调用 statusLine。</small>
+        <small>③ 终端替代方案：在终端使用 <code>claude</code> 时，可改用下方零消耗的 statusLine 配置片段（本插件不会自动修改 <code>~/.claude/settings.json</code>）。</small>
+      </span>
+    </label>
+    <details class="qs-details">
+      <summary>可选：查看终端 CLI statusLine 手动配置片段（桌面端不触发）</summary>
+      <div class="hint" style="margin-top:4px">若在终端使用 <code>claude</code>，可将以下片段合并到 <code>~/.claude/settings.json</code>（本插件不会自动修改该文件；探测与状态栏按更新时间谁新显示谁）：</div>
+      <pre id="qs-claude-code" class="qs-code"></pre>
+      <button id="qs-copy-claude" class="btn-mini" type="button">复制配置片段</button>
+    </details>
+  </div>
+  <div class="ui-modal-ft">
+    <span id="qs-err" class="mem-err"></span>
+    <button id="qs-cancel" class="btn-sub" type="button">取消</button>
+    <button id="qs-save" class="btn-pri" type="button">保存设置</button>
+  </div>
+</dialog>
+<script>
+let cur = null, curArchived = false, data = null, lastMsgN = 0, previewPath = "";
+try { cur = localStorage.getItem("room"); } catch {}
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+// 支持 ?theme=light|dark（独立打开或验收截图时使用；壳内会以壳的 postMessage 为准）
+function applyTheme(val) {
+  if (val === "light" || val === "dark") document.documentElement.dataset.theme = val;
+  else delete document.documentElement.dataset.theme;
+}
+try {
+  const qt = new URLSearchParams(location.search).get("theme");
+  if (qt === "light" || qt === "dark") applyTheme(qt);
+} catch {}
+
+// ---- 时间格式化（3c：24 小时内相对时间，超 24 小时显示 MM-DD HH:MM，悬停显绝对时间）----
+function parseTimeMs(s) {
+  if (!s) return NaN;
+  return Date.parse(String(s).trim().replace(" ", "T") + ":00");
+}
+function fmtRelTime(s) {
+  if (!s) return "";
+  const ms = parseTimeMs(s);
+  if (!Number.isFinite(ms)) return String(s);
+  const diff = Date.now() - ms;
+  if (diff < 0) return String(s).slice(5);
+  const mins = Math.floor(diff / 60000);
+  if (mins < 1) return "刚刚";
+  if (mins < 60) return `${mins} 分钟前`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs} 小时前`;
+  return String(s).length >= 16 ? String(s).slice(5, 16) : String(s);
+}
+function refreshRelTimes() {
+  document.querySelectorAll("time.rel-t[data-ts]").forEach(el => {
+    const next = fmtRelTime(el.dataset.ts);
+    if (el.textContent !== next) el.textContent = next;
+  });
+}
+
+// 识别消息中的 Windows 绝对路径（3c：路径后附 📄 预览 / 📂 定位小图标）
+const WIN_PATH_RE = /([A-Za-z]:\\(?:[^\s&<>"'`()（）【】[\]，。；：！？,;?*|]+))/g;
+function linkPaths(escapedText) {
+  return escapedText.replace(WIN_PATH_RE, m => {
+    const clean = m.replace(/[.,;:!?)\]）】]+$/, "");
+    const tail = m.slice(clean.length);
+    if (clean.length <= 3) return m;
+    return `<span class="fpath-grp"><a href="#" class="fpath" data-path="${clean}" title="预览文件">${clean}</a><button type="button" class="fpath-btn" data-act="preview" data-path="${clean}" title="预览文件">📄</button><button type="button" class="fpath-btn" data-act="reveal" data-path="${clean}" title="在资源管理器中定位">📂</button></span>${tail}`;
+  });
+}
+function md(s) {
+  const parts = s.split(/```[^\n]*\n?([\s\S]*?)```/g);
+  return parts.map((p, i) => {
+    if (i % 2) return `<pre>${esc(p)}</pre>`;
+    return esc(p)
+      .replace(/`([^`\n]+)`/g, (_m, inner) => `<code>${linkPaths(inner)}</code>`)
+      .replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>")
+      .replace(/(^|<\/code>|<b>|<\/b>)([^<]+)/g, (_m, pre, txt) => pre + linkPaths(txt));
+  }).join("");
+}
+
+// 连续消息合并判定（3c 定稿：同 from + 同 @to 列表 + 间隔 <= 5 分钟才合并）
+function canGroupWith(prev, curMsg) {
+  if (!prev || !curMsg) return false;
+  if (prev.from !== curMsg.from) return false;
+  const a = (prev.to || []).join(","), b = (curMsg.to || []).join(",");
+  if (a !== b) return false;
+  const t1 = parseTimeMs(prev.time), t2 = parseTimeMs(curMsg.time);
+  if (!Number.isFinite(t1) || !Number.isFinite(t2)) return false;
+  return Math.abs(t2 - t1) <= 5 * 60000;
+}
+
+function renderMsg(m, { cont = false, hasNext = false } = {}) {
+  const atUser = m.from !== currentUser.id && (m.to || []).includes(currentUser.id);
+  const cls = ["msg", cont ? "msg-cont" : "", hasNext ? "has-next" : "", atUser ? "msg-at-yun" : ""].filter(Boolean).join(" ");
+  const cStyle = `style="--c:${esc(memberColor(m.from))}"`;
+  if (cont) {
+    return `<div class="${cls}" ${cStyle} data-n="${m.n}"><span class="cont-n" title="${esc(m.time)}">#${m.n}</span><div class="t">${md(m.text)}</div></div>`;
+  }
+  const toHtml = (m.to || []).length
+    ? " · " + m.to.map(t => `<span class="to-tag ${t === currentUser.id ? "to-yun" : ""}" title="@${esc(t)}">@${esc(memberName(t))}</span>`).join(" ")
+    : "";
+  const dispFrom = memberName(m.from);
+  const fromTip = dispFrom !== m.from ? ` title="id: ${esc(m.from)}"` : "";
+  return `<div class="${cls}" ${cStyle} data-n="${m.n}"><div class="h"><b${fromTip}>${esc(dispFrom)}</b><span>#${m.n}</span><span>·</span><time class="rel-t" data-ts="${esc(m.time)}" title="${esc(m.time)}">${esc(fmtRelTime(m.time))}</time>${toHtml}</div><div class="t">${md(m.text)}</div></div>`;
+}
+
+function toast(t) { const e = $("#toast"); e.textContent = t; e.style.opacity = 1; setTimeout(() => e.style.opacity = 0, 1800); }
+async function j(url, opt) { const r = await fetch(url, opt); const b = await r.json(); if (!r.ok) { const e = new Error(b.error || r.status); e.status = r.status; e.body = b; throw e; } return b; }
+
+// ---- 页面内弹窗（F3a：替代 alert/confirm/prompt，兼容跨源 iframe 与直开浏览器）----
+let modalLock = Promise.resolve();
+function openModal({ title = "提示", msg = "", mode = "alert", defaultValue = "", placeholder = "", okText = "确定", cancelText = "取消", readonly = false }) {
+  const run = () => new Promise(resolve => {
+    const dlg = $("#ui-modal"), inp = $("#m-input"), txt = $("#m-text"), ok = $("#m-ok"), cancel = $("#m-cancel");
+    $("#m-title").textContent = title;
+    $("#m-msg").textContent = msg;
+    ok.textContent = okText;
+    cancel.textContent = cancelText;
+    cancel.style.display = mode === "alert" ? "none" : "";
+    inp.style.display = (mode === "prompt" && !readonly) ? "" : "none";
+    txt.style.display = (mode === "prompt" && readonly) ? "" : "none";
+    if (mode === "prompt" && !readonly) { inp.value = defaultValue; inp.placeholder = placeholder; }
+    if (mode === "prompt" && readonly) { txt.value = defaultValue; }
+    const finish = val => {
+      ok.onclick = null; cancel.onclick = null; inp.onkeydown = null; dlg.oncancel = null;
+      if (dlg.open) dlg.close();
+      resolve(val);
+    };
+    ok.onclick = () => finish(mode === "prompt" ? (readonly ? txt.value : inp.value) : true);
+    cancel.onclick = () => finish(mode === "prompt" ? null : false);
+    dlg.oncancel = e => { e.preventDefault(); finish(mode === "alert" ? true : (mode === "prompt" ? null : false)); };
+    inp.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); ok.click(); } };
+    dlg.showModal();
+    if (mode === "prompt" && !readonly) { inp.focus(); inp.select(); }
+    else if (mode === "prompt" && readonly) { txt.focus(); txt.select(); }
+    else { ok.focus(); }
+  });
+  const next = modalLock.then(run, run);
+  modalLock = next.catch(() => {});
+  return next;
+}
+const uiAlert = (msg, title = "提示") => openModal({ title, msg, mode: "alert" });
+const uiConfirm = (msg, title = "确认") => openModal({ title, msg, mode: "confirm" });
+const uiPrompt = (msg, defaultValue = "", opt = {}) => openModal({ title: opt.title || "输入", msg, mode: "prompt", defaultValue, ...opt });
+
+// ---- Neutralino 托盘壳 postMessage 桥接（F3a/3b：仅嵌入壳时启用，严格校验 origin）----
+const IN_SHELL = window.parent !== window;
+const SHELL_ORIGIN = "http://127.0.0.1:47812";
+if (IN_SHELL) {
+  $("#panel-cfg-btn").style.display = "block";
+  $("#panel-cfg-btn").onclick = () => postToShell({ type: "open-settings" });
+}
+function postToShell(msg) {
+  if (!IN_SHELL) return;
+  try { window.parent.postMessage(msg, SHELL_ORIGIN); } catch {}
+}
+let copySeq = 0;
+const copyPending = new Map();
+function copyViaShell(text) {
+  if (!IN_SHELL) return Promise.resolve(false);
+  return new Promise(resolve => {
+    const id = ++copySeq;
+    const timer = setTimeout(() => { copyPending.delete(id); resolve(false); }, 1500);
+    copyPending.set(id, ok => { clearTimeout(timer); resolve(!!ok); });
+    postToShell({ type: "copy", id, text });
+  });
+}
+async function copyText(text) {
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {}
+  if (await copyViaShell(text)) return true;
+  await uiPrompt("未能直接写入剪贴板，请手动复制：", text, { title: "复制内容", readonly: true, okText: "关闭" });
+  return false;
+}
+
+let isPausedState = false;
+function syncPauseUI() { $("#pause-bar").classList.toggle("show", isPausedState); }
+async function setGlobalPaused(paused) {
+  try {
+    const res = await j("/api/pause", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ paused: !!paused }),
+    });
+    isPausedState = !!res.paused;
+    syncPauseUI();
+    syncStatusToShell();
+    toast(isPausedState ? "已暂停全部自动唤起" : "已恢复自动唤起");
+  } catch (e) { $("#err").textContent = e.message; }
+}
+$("#resume-btn").onclick = () => setGlobalPaused(false);
+
+let fileActSeq = 0;
+const fileActPending = new Map();
+function fileActionViaShell(action, realPath) {
+  return new Promise((resolve, reject) => {
+    const id = ++fileActSeq;
+    const timer = setTimeout(() => { fileActPending.delete(id); reject(new Error("壳执行超时")); }, 5000);
+    fileActPending.set(id, r => {
+      clearTimeout(timer);
+      if (r.ok) resolve();
+      else reject(new Error(r.error || "壳执行失败"));
+    });
+    postToShell({ type: action === "open" ? "open-file" : "reveal", id, path: realPath });
+  });
+}
+
+if (IN_SHELL) {
+  window.addEventListener("message", async ev => {
+    if (ev.origin !== SHELL_ORIGIN) return;
+    const d = ev.data;
+    if (!d || typeof d !== "object") return;
+    if (d.type === "copy-result" && copyPending.has(d.id)) {
+      const fn = copyPending.get(d.id); copyPending.delete(d.id); fn(d.ok); return;
+    }
+    if (d.type === "file-action-result" && fileActPending.has(d.id)) {
+      const fn = fileActPending.get(d.id); fileActPending.delete(d.id); fn(d); return;
+    }
+    if (d.type === "focus-room" && typeof d.room === "string" && d.room) {
+      if (cur === d.room && !curArchived) {
+        const log = $("#log"); log.scrollTop = log.scrollHeight;
+      } else { selectRoom(d.room, false); }
+      return;
+    }
+    if (d.type === "set-paused" && typeof d.paused === "boolean") { setGlobalPaused(d.paused); return; }
+    if (d.type === "theme") { applyTheme(d.value); return; }
+    if (d.type === "open-members") { openMembersModal(); return; }
+    if (d.type === "members-get") {
+      try {
+        const data = await j("/api/members");
+        postToShell({ type: "members-get-result", id: d.id, ok: true, data });
+      } catch (err) {
+        postToShell({ type: "members-get-result", id: d.id, ok: false, error: err.message });
+      }
+      return;
+    }
+    if (d.type === "members-save") {
+      try {
+        const saved = await j("/api/members", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(d.payload || {}),
+        });
+        applyMembersData(saved.user, saved.members);
+        syncStatusToShell();
+        postToShell({ type: "members-save-result", id: d.id, ok: true, data: saved });
+      } catch (err) {
+        postToShell({ type: "members-save-result", id: d.id, ok: false, error: err.message });
+      }
+      return;
+    }
+    if (d.type === "models-get") {
+      try {
+        const res = await j("/api/model-presets");
+        if (res.modelRules) applyModelRules(res.modelRules);
+        if (res.codexCache) applyCodexCache(res.codexCache);
+        applyModelPresets(res.modelPresets);
+        postToShell({ type: "models-get-result", id: d.id, ok: true, data: res });
+      } catch (err) {
+        postToShell({ type: "models-get-result", id: d.id, ok: false, error: err.message });
+      }
+      return;
+    }
+    if (d.type === "codex-cache-get") {
+      try {
+        const res = await j("/api/codex-cache");
+        applyCodexCache(res);
+        postToShell({ type: "codex-cache-get-result", id: d.id, ok: true, data: res });
+      } catch (err) {
+        postToShell({ type: "codex-cache-get-result", id: d.id, ok: false, error: err.message });
+      }
+      return;
+    }
+    if (d.type === "models-save") {
+      try {
+        const saved = await j("/api/model-presets", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(d.payload || {}),
+        });
+        if (saved.modelRules) applyModelRules(saved.modelRules);
+        applyModelPresets(saved.modelPresets);
+        postToShell({ type: "models-save-result", id: d.id, ok: true, data: saved });
+      } catch (err) {
+        postToShell({ type: "models-save-result", id: d.id, ok: false, error: err.message });
+      }
+      return;
+    }
+    if (d.type === "quota-settings-get") {
+      try {
+        const res = await j("/api/quota-settings");
+        postToShell({ type: "quota-settings-get-result", id: d.id, ok: true, data: res });
+      } catch (err) {
+        postToShell({ type: "quota-settings-get-result", id: d.id, ok: false, error: err.message });
+      }
+      return;
+    }
+    if (d.type === "quota-settings-save") {
+      try {
+        const saved = await j("/api/quota-settings", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(d.payload || {}),
+        });
+        if ($("#quota-modal")?.open) loadQuotaPanel(false);
+        postToShell({ type: "quota-settings-save-result", id: d.id, ok: true, data: saved });
+      } catch (err) {
+        postToShell({ type: "quota-settings-save-result", id: d.id, ok: false, error: err.message });
+      }
+    }
+  });
+}
+
+// ---- 侧栏未读状态（E5）+ 按房间草稿自动保存（3c）----
+let roomSeen = null;
+function loadSeenStore() {
+  if (roomSeen !== null) return roomSeen;
+  try { const raw = localStorage.getItem("roomSeen"); roomSeen = raw ? JSON.parse(raw) : {}; } catch { roomSeen = {}; }
+  return roomSeen;
+}
+function saveSeenStore() { try { localStorage.setItem("roomSeen", JSON.stringify(roomSeen || {})); } catch {} }
+function markRoomSeen(roomName, n) {
+  if (!roomName || typeof n !== "number") return;
+  const s = loadSeenStore();
+  if ((s[roomName] ?? -1) < n) { s[roomName] = n; saveSeenStore(); }
+}
+
+let roomDrafts = null;
+function loadDraftStore() {
+  if (roomDrafts !== null) return roomDrafts;
+  try { const raw = localStorage.getItem("roomDrafts"); roomDrafts = raw ? JSON.parse(raw) : {}; } catch { roomDrafts = {}; }
+  return roomDrafts;
+}
+function saveDraft(roomName, text) {
+  if (!roomName) return;
+  const d = loadDraftStore();
+  if (text && text.length > 0) d[roomName] = text;
+  else delete d[roomName];
+  try { localStorage.setItem("roomDrafts", JSON.stringify(d)); } catch {}
+}
+function restoreDraft(roomName) {
+  const d = loadDraftStore();
+  $("#box").value = (roomName && typeof d[roomName] === "string") ? d[roomName] : "";
+}
+$("#box").addEventListener("input", () => { if (cur && !curArchived) saveDraft(cur, $("#box").value); });
+
+// ---- 动态用户与成员表（F4a）+ 成员条 + 模式/在线状态 ----
+let currentUser = { id: "我", name: "我", color: "#3f6fb5" };
+let allMembers = [
+  { id: "Claude", name: "Claude", color: "#c0673b", driver: "claude", hidden: false },
+  { id: "GPT",    name: "GPT",    color: "#7b5bb5", driver: "codex",  hidden: false },
+  { id: "Gemini", name: "Gemini", color: "#3a9fb5", driver: "agy",    hidden: false },
+  { id: "DSH",    name: "DSH",    color: "#2f8a6b", driver: "dsh",    hidden: false },
+];
+let membersSig = "";
+const visibleMembers = () => allMembers.filter(m => !m.hidden);
+const findMember = id => allMembers.find(m => m.id === id) || null;
+function memberName(id) {
+  if (id === currentUser.id) return currentUser.name;
+  return findMember(id)?.name || String(id || "");
+}
+function memberColor(id) {
+  if (id === currentUser.id) return currentUser.color || "var(--yun)";
+  return findMember(id)?.color || "var(--muted)";
+}
+function memberInitial(m) {
+  const chars = Array.from(String(m?.name || m?.id || "?").trim());
+  return chars[0] || "?";
+}
+function syncStatusToShell() {
+  const memberNames = Object.fromEntries(allMembers.map(m => [m.id, m.name]));
+  postToShell({
+    type: "status-sync",
+    paused: isPausedState,
+    user: currentUser,
+    memberNames,
+    runs: runs.map(r => ({ ai: r.ai, n: r.n, room: r.room, label: r.label || "" })),
+  });
+}
+function renderPromptMenu() {
+  const el = $("#prompt-menu");
+  if (!el) return;
+  el.innerHTML = visibleMembers().map(m => {
+    const idTag = m.name !== m.id ? `<small class="dd-id">(${esc(m.id)})</small>` : "";
+    return `<div class="dd-row"><span class="dd-name"><span class="dd-dot" style="--c:${esc(m.color)}"></span>${esc(m.name)}${idTag}</span><button type="button" data-kind="enter" data-ai="${esc(m.id)}">入场</button><button type="button" data-kind="nudge" data-ai="${esc(m.id)}">催看</button></div>`;
+  }).join("") || `<div class="dd-row"><span class="dd-name" style="color:var(--muted)">暂无可见成员</span></div>`;
+}
+function renderAtPills() {
+  const el = $("#at-pills");
+  if (!el) return;
+  const checked = new Set([...el.querySelectorAll("input.at:checked")].map(x => x.value));
+  el.innerHTML = visibleMembers().map(m =>
+    `<label class="at-pill" style="--c:${esc(m.color)}" title="${esc(m.name)} (${esc(m.id)})"><input type="checkbox" class="at" value="${esc(m.id)}" ${checked.has(m.id) ? "checked" : ""}><span class="p-dot"></span>${esc(m.name)}<span class="dot" data-dot="${esc(m.id)}" title="只能手动">⚪</span></label>`
+  ).join("");
+}
+function syncUserTextUI() {
+  $("#box").placeholder = `以“${currentUser.name}”的身份发言。Ctrl+Enter 发送。长内容放文件，这里贴路径。`;
+  const cAuto = $("#c-auto");
+  if (cAuto) cAuto.placeholder = `留空表示：只有${currentUser.name}的话算指令，动手等${currentUser.name}点头`;
+  const cwWrap = $("#cw-wrap");
+  const hasClaude = visibleMembers().some(m => m.id === "Claude");
+  if (cwWrap) {
+    cwWrap.style.display = hasClaude ? "inline-flex" : "none";
+    const claudeName = memberName("Claude");
+    if (cwWrap.lastChild && cwWrap.lastChild.nodeType === 3) {
+      cwWrap.lastChild.textContent = ` 本房间 @${claudeName} 自动送达`;
+    }
+  }
+}
+function rerenderMessagesInPlace() {
+  if (!data || !cur) return;
+  const log = $("#log");
+  const prevTop = log.scrollTop;
+  const atBottom = isNearBottom(log);
+  const msgs = data.messages || [];
+  const htmlMsgs = msgs.map((m, i) => renderMsg(m, {
+    cont: i > 0 && canGroupWith(msgs[i - 1], m),
+    hasNext: i + 1 < msgs.length && canGroupWith(m, msgs[i + 1]),
+  })).join("");
+  const preText = (data.preamble || "").replace(/^# .*\n?/, "").trim();
+  log.innerHTML = (preText ? `<div class="pre">${esc(preText)}</div>` : "") + htmlMsgs;
+  log.scrollTop = atBottom ? log.scrollHeight : prevTop;
+}
+function applyMembersData(user, members) {
+  if (user && typeof user === "object" && user.id) {
+    currentUser = { id: user.id, name: user.name || user.id, color: user.color || "#3f6fb5" };
+  }
+  if (Array.isArray(members) && members.length) {
+    allMembers = members.map(m => ({
+      id: m.id,
+      name: m.name || m.id,
+      color: m.color || "#7a756b",
+      driver: m.driver || "none",
+      hidden: m.hidden === true,
+    }));
+  }
+  const sig = JSON.stringify({ currentUser, allMembers });
+  if (sig === membersSig) return false;
+  membersSig = sig;
+  renderPromptMenu();
+  renderAtPills();
+  syncUserTextUI();
+  rerenderMessagesInPlace();
+  syncRoomModesUI();
+  loadRooms().catch(() => {});
+  if ($("#drawer").classList.contains("open")) loadDrawerConfig();
+  return true;
+}
+renderPromptMenu();
+renderAtPills();
+syncUserTextUI();
+let runs = [], runsAt = Date.now(), roomModes = {}, roomPresence = {}, cwBusy = false, statusOk = false;
+
+function fmtTime(ms) {
+  if (!ms) return "";
+  try { return new Date(ms).toTimeString().slice(0, 8); } catch { return ""; }
+}
+function statusBadge(mode, pres) {
+  if (mode === "headless") {
+    return { icon: "🟢", text: "🟢", cardText: "🟢 后台唤起", cls: "st-headless", title: "后台唤起（headless）" };
+  }
+  if (mode === "wait") {
+    const t = fmtTime(pres?.beatAt);
+    const lbl = pres?.label ? ` · ${pres.label}` : "";
+    if (pres?.online) {
+      return {
+        icon: "👀",
+        text: "👀 在等",
+        cardText: `👀 在等${pres.label ? " · " + pres.label : ""}`,
+        cls: "st-wait-on",
+        title: `桌面等待在线 · 最后心跳 ${t || "刚刚"}${lbl}`,
+      };
+    }
+    return {
+      icon: "💤",
+      text: "💤 没挂",
+      cardText: "💤 没挂",
+      cls: "st-wait-off",
+      title: `桌面等待未挂起${t ? " · 上次心跳 " + t : " · 无心跳记录"}${lbl}`,
+    };
+  }
+  return { icon: "⚪", text: "⚪", cardText: "⚪ 关", cls: "st-off", title: "只能手动（off）" };
+}
+
+function syncViewMode() {
+  const active = Boolean(cur && !curArchived);
+  $("#hdr-active").style.display = active ? "inline-flex" : "none";
+  $("#members").style.display = active ? "inline-flex" : "none";
+  $("#hdr-arch").style.display = (cur && curArchived) ? "inline-flex" : "none";
+  $("#foot").style.display = active ? "" : "none";
+}
+
+function renderMemberStrip() {
+  const el = $("#members");
+  if (!cur || curArchived) { el.innerHTML = ""; return; }
+  const curM = roomModes[cur] || {};
+  el.innerHTML = visibleMembers().map(mem => {
+    const ai = mem.id;
+    const m = curM[ai] || "off";
+    const b = statusBadge(m, roomPresence[ai]);
+    const running = runs.some(r => r.room === cur && r.ai === ai);
+    const cls = ["m-av", m === "off" ? "is-off" : "", running ? "is-running" : ""].filter(Boolean).join(" ");
+    const tip = `${mem.name} (${ai}) · ${b.title}${running ? " · 运行中" : ""}（点击打开设置）`;
+    return `<button type="button" class="${cls}" style="--c:${esc(mem.color)}" data-member="${esc(ai)}" title="${esc(tip)}" aria-label="${esc(tip)}">${esc(memberInitial(mem))}<span class="m-st">${b.icon}</span></button>`;
+  }).join("");
+}
+$("#members").onclick = e => {
+  const btn = e.target.closest("button[data-member]");
+  if (!btn) return;
+  openDrawer(btn.dataset.member);
+};
+
+const MODEL_NAME_RE = /^[\w.-]{1,60}$/;
+const AGY_SUFFIX_RE = /-(low|medium|high|xhigh|max)$/i;
+const PRESET_DRIVERS = ["codex", "claude", "agy", "dsh"];
+// 单一真源由服务端 config.mjs 的 DRIVER_MODEL_RULES / DRIVER_EFFORTS 下发（此处仅作首屏加载前空兜底）
+let currentModelRules = {};
+let currentModelPresets = { codex: [], claude: [], agy: [], dsh: [] };
+let modelPresetsSig = "";
+let driverEffortsMap = {
+  codex: ["low", "medium", "high", "xhigh", "max", "ultra"],
+  claude: ["low", "medium", "high", "xhigh", "max"],
+  agy: ["low", "medium", "high", "xhigh", "max"],
+  dsh: ["off", "low", "high", "max"],
+};
+let codexCacheData = { ok: false, defaultModel: "", visibleModels: [], bySlug: {} };
+let codexCacheSig = "";
+let bootstrapDriversSet = new Set(["codex", "claude", "agy"]);
+
+function applyCodexCache(cache) {
+  if (!cache || typeof cache !== "object") return false;
+  const next = {
+    ok: Boolean(cache.ok),
+    defaultModel: typeof cache.defaultModel === "string" ? cache.defaultModel : "",
+    visibleModels: Array.isArray(cache.visibleModels) ? cache.visibleModels : [],
+    bySlug: cache.bySlug && typeof cache.bySlug === "object" ? cache.bySlug : {},
+  };
+  const sig = JSON.stringify(next);
+  if (sig === codexCacheSig) return false;
+  codexCacheSig = sig;
+  codexCacheData = next;
+  refreshDrawerModelDropdowns();
+  return true;
+}
+
+function getCodexModelEfforts(effModel) {
+  const full = Array.isArray(driverEffortsMap.codex) && driverEffortsMap.codex.length
+    ? driverEffortsMap.codex
+    : ["low", "medium", "high", "xhigh", "max", "ultra"];
+  const targetModel = String(effModel || "").trim() || codexCacheData.defaultModel || "";
+  if (!codexCacheData.ok || !targetModel) {
+    return { list: full, supported: null, effectiveModel: targetModel };
+  }
+  const info = codexCacheData.bySlug?.[targetModel];
+  if (info && Array.isArray(info.efforts) && info.efforts.length) {
+    return { list: info.efforts, supported: info.efforts, effectiveModel: targetModel };
+  }
+  return { list: full, supported: null, effectiveModel: targetModel };
+}
+
+function buildCodexEffortOptionsHtml(curEff, info) {
+  const eff = String(curEff || "").trim();
+  const list = Array.isArray(info?.list) ? info.list : [];
+  const opts = [
+    `<option value="" ${!eff ? "selected" : ""}>默认</option>`,
+    ...list.map(v => `<option value="${esc(v)}" ${eff === v ? "selected" : ""}>${esc(v)}</option>`),
+  ];
+  if (eff && !list.includes(eff)) {
+    opts.push(`<option value="${esc(eff)}" selected>${esc(eff)}（当前模型不支持）</option>`);
+  }
+  return opts.join("");
+}
+
+function formatModelOptionLabel(driver, slug) {
+  if (driver === "codex") {
+    const dn = codexCacheData.bySlug?.[slug]?.displayName;
+    if (dn && dn !== slug) return `${dn} (${slug})`;
+  }
+  return slug;
+}
+
+function applyModelRules(rules) {
+  if (rules && typeof rules === "object") currentModelRules = rules;
+}
+function getModelRule(driver) {
+  return currentModelRules[driver] || { example: "", hint: "原样传给你的框架", usualDesc: "", pattern: "" };
+}
+function checkModelSoft(driver, model) {
+  const s = String(model ?? "").trim();
+  if (!s) return "";
+  const rule = getModelRule(driver);
+  if (!rule.pattern) return "";
+  try {
+    if (new RegExp(rule.pattern, "i").test(s)) return "";
+  } catch { return ""; }
+  return `${driver} CLI 通常写作 ${rule.usualDesc}，当前填写的「${s}」不太像常见写法，确定要用吗？`;
+}
+
+function buildModelSelectOptions(driver, selectedModel, inheritedModel = "") {
+  const presets = Array.isArray(currentModelPresets[driver]) ? currentModelPresets[driver] : [];
+  const trimmed = String(selectedModel || "").trim();
+  const isCustom = Boolean(trimmed) && !presets.includes(trimmed);
+  const defLabel = inheritedModel
+    ? `默认（留空，继承 ${inheritedModel}）`
+    : (driver === "codex" && codexCacheData.defaultModel
+      ? `默认（留空，Codex 默认 ${codexCacheData.defaultModel}）`
+      : "默认（留空）");
+  const opts = [
+    `<option value="" ${!trimmed ? "selected" : ""}>${esc(defLabel)}</option>`,
+    ...presets.map(m => `<option value="${esc(m)}" ${trimmed === m ? "selected" : ""}>${esc(formatModelOptionLabel(driver, m))}</option>`),
+    `<option value="__custom__" ${isCustom ? "selected" : ""}>自定义…</option>`,
+  ];
+  return { html: opts.join(""), isCustom, customValue: isCustom ? trimmed : "" };
+}
+
+function readCardModelValue(card) {
+  const sel = card.querySelector('[data-f="model-select"]');
+  const inp = card.querySelector('[data-f="model-custom"]');
+  if (!sel) return "";
+  return sel.value === "__custom__" ? (inp?.value || "").trim() : sel.value.trim();
+}
+
+function refreshDrawerModelDropdowns() {
+  if (!$("#drawer").classList.contains("open")) return;
+  document.querySelectorAll("#c-agents .ai-card").forEach(card => {
+    const driver = card.dataset.driver || "none";
+    const inherited = card.dataset.inheritedModel || "";
+    const curVal = readCardModelValue(card);
+    const sel = card.querySelector('[data-f="model-select"]');
+    const inp = card.querySelector('[data-f="model-custom"]');
+    if (!sel) return;
+    const built = buildModelSelectOptions(driver, curVal, inherited);
+    sel.innerHTML = built.html;
+    sel.value = built.isCustom ? "__custom__" : curVal;
+    if (inp) {
+      if (built.isCustom) {
+        inp.value = built.customValue;
+        inp.style.display = "";
+      } else {
+        inp.value = "";
+        inp.style.display = "none";
+      }
+    }
+  });
+  syncDrawerCardControls();
+}
+
+function applyModelPresets(presets) {
+  if (!presets || typeof presets !== "object") return false;
+  const next = {};
+  for (const d of PRESET_DRIVERS) {
+    next[d] = Array.isArray(presets[d]) ? presets[d].map(x => String(x || "").trim()).filter(Boolean) : [];
+  }
+  const sig = JSON.stringify(next);
+  if (sig === modelPresetsSig) return false;
+  modelPresetsSig = sig;
+  currentModelPresets = next;
+  refreshDrawerModelDropdowns();
+  return true;
+}
+
+function syncDrawerCardControls() {
+  document.querySelectorAll("#c-agents .ai-card").forEach(card => {
+    const ai = card.dataset.card;
+    const driver = card.dataset.driver || "none";
+    const inherited = card.dataset.inheritedModel || "";
+    const mode = card.querySelector('[data-f="mode"]')?.value || "off";
+    const isHeadless = mode === "headless";
+    const modelSel = card.querySelector('[data-f="model-select"]');
+    const modelCustom = card.querySelector('[data-f="model-custom"]');
+    if (modelSel) {
+      modelSel.disabled = !isHeadless;
+      modelSel.title = isHeadless ? "后台唤起时传给 CLI 的模型" : "由桌面端自己设置";
+    }
+    if (modelCustom) {
+      const showCustom = modelSel?.value === "__custom__";
+      modelCustom.style.display = showCustom ? "" : "none";
+      modelCustom.disabled = !isHeadless;
+      const rule = getModelRule(driver);
+      modelCustom.placeholder = isHeadless
+        ? (rule.example ? `输入完整模型名（如 ${rule.example}）` : "输入模型名（原样传给框架）")
+        : "由桌面端自己设置";
+    }
+    const softWarnEl = card.querySelector("[data-model-soft-warn]");
+    if (softWarnEl) {
+      const curModel = readCardModelValue(card);
+      const isCustom = modelSel?.value === "__custom__";
+      const softMsg = (isHeadless && isCustom && curModel) ? checkModelSoft(driver, curModel) : "";
+      softWarnEl.style.display = softMsg ? "" : "none";
+      softWarnEl.textContent = softMsg ? `⚠ ${softMsg}` : "";
+    }
+    const effSel = card.querySelector('[data-f="reasoningEffort"]');
+    if (effSel) {
+      if (driver === "codex") {
+        const effModel = readCardModelValue(card) || inherited;
+        const info = getCodexModelEfforts(effModel);
+        const curEff = effSel.value || "";
+        const sig = `${info.list.join(",")}|${curEff && !info.list.includes(curEff) ? curEff : ""}`;
+        if (effSel.dataset.effSig !== sig) {
+          effSel.innerHTML = buildCodexEffortOptionsHtml(curEff, info);
+          effSel.value = curEff;
+          effSel.dataset.effSig = sig;
+        }
+        const codexWarn = card.querySelector("[data-codex-eff-warn]");
+        if (codexWarn) {
+          const mismatch = isHeadless && curEff && info.supported && !info.supported.includes(curEff);
+          codexWarn.style.display = mismatch ? "" : "none";
+          codexWarn.textContent = mismatch
+            ? `⚠ 模型「${info.effectiveModel}」支持的思考强度为 ${info.supported.join(" / ")}，当前「${curEff}」可能不被支持（只提醒，不拦截）`
+            : "";
+        }
+      }
+      effSel.disabled = !isHeadless;
+      effSel.title = isHeadless ? `后台唤起时传给 ${driver} 的思考强度` : "仅后台唤起（headless）时生效";
+    }
+    const agyTip = card.querySelector("[data-agy-eff-tip]");
+    if (agyTip && driver === "agy") {
+      const effModel = readCardModelValue(card) || inherited;
+      const m = effModel.match(AGY_SUFFIX_RE);
+      if (isHeadless && m) {
+        const suffix = m[1].toLowerCase();
+        const curEff = effSel?.value || "";
+        agyTip.style.display = "";
+        if (curEff && curEff !== suffix) {
+          agyTip.textContent = `⚠ 模型「${effModel}」已自带思考强度（${suffix}），与当前「${curEff}」冲突，请将思考强度设为默认或改用不带后缀的模型名`;
+          agyTip.className = "warn";
+        } else {
+          agyTip.textContent = `当前模型名已自带思考强度（${suffix}），思考强度请保持“默认”；如需单独设思考强度，可改选默认或不带后缀的模型名`;
+          agyTip.className = "ai-effort-tip";
+        }
+      } else {
+        agyTip.style.display = "none";
+        agyTip.textContent = "";
+      }
+    }
+    const bootBtn = card.querySelector("[data-bootstrap]");
+    if (bootBtn) {
+      const bootRunning = Boolean(cur && runs.some(r => r.key === `bootstrap|${ai}|${cur}`));
+      bootBtn.disabled = bootRunning;
+      bootBtn.textContent = bootRunning ? "新建中…" : "＋ 新建专用会话";
+    }
+  });
+}
+
+function syncDrawerPresence() {
+  document.querySelectorAll("#c-agents .ai-card").forEach(card => {
+    const ai = card.dataset.card;
+    const mode = card.querySelector('[data-f="mode"]')?.value || "off";
+    const stEl = card.querySelector("[data-card-st]");
+    if (stEl) {
+      const b = statusBadge(mode, roomPresence[ai]);
+      stEl.textContent = b.cardText;
+      stEl.title = b.title;
+      stEl.className = "ai-st " + b.cls;
+    }
+    const sidEl = card.querySelector("[data-card-sid]");
+    if (sidEl) {
+      const pres = roomPresence[ai];
+      if (mode === "wait" && pres?.online && pres?.session) {
+        const fullSid = pres.session;
+        sidEl.innerHTML = `<code title="桌面会话 id：${esc(fullSid)}">${esc(fullSid.slice(0, 8))}</code><button type="button" class="btn-mini" data-copy-sid="${esc(fullSid)}" title="复制完整会话 id">复制</button>`;
+      } else {
+        sidEl.innerHTML = "";
+      }
+    }
+  });
+  syncDrawerCardControls();
+}
+
+function syncRoomModesUI() {
+  const cw = $("#cw"), wrap = $("#cw-wrap");
+  const curM = (cur && !curArchived && roomModes[cur]) ? roomModes[cur] : {};
+  document.querySelectorAll("footer .dot[data-dot]").forEach(el => {
+    const ai = el.dataset.dot;
+    const m = curM[ai] || "off";
+    const b = statusBadge(m, roomPresence[ai]);
+    el.textContent = b.text;
+    el.title = b.title;
+    el.className = "dot " + b.cls;
+  });
+  renderMemberStrip();
+  if ($("#drawer").classList.contains("open")) syncDrawerPresence();
+  if (!statusOk || !cur || curArchived) { cw.disabled = true; cw.checked = false; return; }
+  const m = curM.Claude || "off";
+  if (m === "headless") {
+    cw.checked = true; cw.disabled = true;
+    wrap.title = "本房间 Claude 当前为后台唤起（headless）";
+  } else {
+    if (!cwBusy) cw.checked = (m === "wait");
+    cw.disabled = false;
+    wrap.title = "勾上后，本房间 @Claude 通过 claude-wait.mjs 自动送达（切换 mode：wait ↔ off）";
+  }
+}
+
+// ---- 房间列表与未读徽章（3c：最后发言人·时间 + 未读数字 + @云 左侧竖条）----
+let mentionInitDone = false;
+const knownAtYun = {};
+
+async function loadRooms() {
+  const [rs, arch] = await Promise.all([j("/api/rooms"), j("/api/rooms?archived=1")]);
+  const prevCur = cur, prevArch = curArchived;
+  const s = loadSeenStore();
+  let seenDirty = false;
+  if (Object.keys(s).length === 0 && rs.length) {
+    for (const r of rs) { s[r.name] = r.latest ?? r.count; seenDirty = true; }
+  }
+  if (!mentionInitDone) {
+    for (const r of rs) knownAtYun[r.name] = r.lastAtUser ?? r.lastAtYun ?? 0;
+    mentionInitDone = true;
+  } else {
+    for (const r of rs) {
+      const curAt = r.lastAtUser ?? r.lastAtYun ?? 0;
+      const prevAt = knownAtYun[r.name] ?? 0;
+      if (curAt > prevAt) {
+        knownAtYun[r.name] = curAt;
+        postToShell({ type: "mention", room: r.name, n: curAt, from: r.lastAtUserFrom || r.lastAtYunFrom || "" });
+      }
+    }
+  }
+  if (!curArchived) {
+    if (!cur || !rs.some(r => r.name === cur)) cur = rs[0]?.name || null;
+  } else {
+    if (!arch.some(r => r.name === cur)) { curArchived = false; cur = rs[0]?.name || null; }
+  }
+  if (cur && !curArchived) {
+    const curItem = rs.find(r => r.name === cur);
+    if (curItem && (s[cur] ?? -1) < (curItem.latest ?? curItem.count)) { s[cur] = curItem.latest ?? curItem.count; seenDirty = true; }
+  }
+  if (seenDirty) saveSeenStore();
+
+  let unreadTotal = 0, atYunTotal = 0;
+  $("#rooms").innerHTML = rs.map(r => {
+    const isOn = !curArchived && r.name === cur;
+    const seenN = s[r.name] ?? 0;
+    const latest = r.latest ?? r.count;
+    const unreadNum = !isOn ? Math.max(0, latest - seenN) : 0;
+    const atYun = !isOn && (r.lastAtUser ?? r.lastAtYun ?? 0) > seenN;
+    if (unreadNum > 0) unreadTotal += unreadNum;
+    if (atYun) atYunTotal += 1;
+    const badge = atYun
+      ? `<span class="badge at-yun" title="有 @${esc(currentUser.name)} 的新消息">@${esc(currentUser.name)}${unreadNum > 1 ? " " + unreadNum : ""}</span>`
+      : (unreadNum > 0 ? `<span class="badge" title="${unreadNum} 条未读">${unreadNum > 99 ? "99+" : unreadNum}</span>` : "");
+    const who = r.lastFrom ? memberName(r.lastFrom) : "";
+    const subHtml = r.last
+      ? `${who ? esc(who) + " · " : ""}<time class="rel-t" data-ts="${esc(r.last)}" title="${esc(r.last)}">${esc(fmtRelTime(r.last))}</time>`
+      : "暂无消息";
+    return `<div class="room ${isOn ? "on" : ""} ${atYun ? "has-at-yun" : ""}" data-n="${esc(r.name)}" data-arch="0"><div class="r-top"><span class="r-name">${esc(r.name)}</span>${badge}<button class="r-arch" type="button" data-arch-room="${esc(r.name)}" title="归档此房间" aria-label="归档此房间">📦</button></div><small class="r-sub">${subHtml}</small></div>`;
+  }).join("") || `<small style="color:var(--muted);padding:4px 6px;display:block">还没有房间</small>`;
+  postToShell({ type: "unread", total: unreadTotal, atYunTotal });
+  $("#arch-cnt").textContent = arch.length;
+  $("#arch-rooms").innerHTML = arch.map(r => `<div class="room ${curArchived && r.name === cur ? "on" : ""}" data-n="${esc(r.name)}" data-arch="1"><div class="r-top"><span class="r-name">${esc(r.name)}</span></div><small class="r-sub">${r.count} 条 · ${esc(r.last || "空")}</small></div>`).join("") || `<small style="color:var(--muted);padding:4px 6px;display:block">暂无已归档房间</small>`;
+  syncViewMode();
+  syncRoomModesUI();
+  return prevCur !== cur || prevArch !== curArchived;
+}
+
+// ---- 回到底部浮标（3c）----
+let newWhileScrolledUp = 0;
+function isNearBottom(el) { return el.scrollHeight - el.scrollTop - el.clientHeight < 90; }
+function updateScrollBtn() {
+  const log = $("#log"), btn = $("#scroll-bottom");
+  const far = log.scrollHeight - log.scrollTop - log.clientHeight > 120;
+  if (!far) newWhileScrolledUp = 0;
+  btn.classList.toggle("show", far);
+  btn.classList.toggle("has-new", newWhileScrolledUp > 0);
+  btn.textContent = newWhileScrolledUp > 0 ? `↓ ${newWhileScrolledUp} 条新消息` : "↓ 回到底部";
+}
+$("#log").addEventListener("scroll", updateScrollBtn, { passive: true });
+$("#scroll-bottom").onclick = () => {
+  const log = $("#log");
+  log.scrollTo({ top: log.scrollHeight, behavior: "smooth" });
+  newWhileScrolledUp = 0;
+  updateScrollBtn();
+};
+
+async function loadRoom(scroll) {
+  if (!cur) { $("#title").textContent = "选一个房间"; $("#log").innerHTML = ""; lastMsgN = 0; data = null; updateScrollBtn(); return; }
+  const log = $("#log"); const atBottom = isNearBottom(log);
+  data = await j("/api/room?name=" + encodeURIComponent(cur) + (curArchived ? "&archived=1" : ""));
+  lastMsgN = data.latest || 0;
+  newWhileScrolledUp = 0;
+  if (!curArchived) { markRoomSeen(cur, lastMsgN); restoreDraft(cur); }
+  $("#title").textContent = data.title || cur;
+  const msgs = data.messages || [];
+  const htmlMsgs = msgs.map((m, i) => renderMsg(m, {
+    cont: i > 0 && canGroupWith(msgs[i - 1], m),
+    hasNext: i + 1 < msgs.length && canGroupWith(m, msgs[i + 1]),
+  })).join("");
+  const preText = data.preamble.replace(/^# .*\n?/, "").trim();
+  log.innerHTML = (preText ? `<div class="pre">${esc(preText)}</div>` : "") + htmlMsgs;
+  if (scroll || atBottom) log.scrollTop = log.scrollHeight;
+  updateScrollBtn();
+}
+
+// 增量追加当前房间新消息（E1 + 3c 分组衔接 + 新消息浮标）
+let appending = false;
+async function appendCurrentRoom() {
+  if (!cur || curArchived || appending) return;
+  appending = true;
+  try {
+    const inc = await j(`/api/room?name=${encodeURIComponent(cur)}&since=${lastMsgN}`);
+    if (!inc.messages.length) return;
+    const log = $("#log");
+    const atBottom = isNearBottom(log);
+    const fresh = inc.messages.filter(m => m.n > lastMsgN);
+    if (!fresh.length) return;
+    const prevLast = data?.messages?.at(-1) || null;
+    if (prevLast && canGroupWith(prevLast, fresh[0])) {
+      const prevEl = log.querySelector(`.msg[data-n="${prevLast.n}"]`);
+      if (prevEl) prevEl.classList.add("has-next");
+    }
+    const html = fresh.map((m, i) => {
+      const p = i === 0 ? prevLast : fresh[i - 1];
+      const nx = i + 1 < fresh.length ? fresh[i + 1] : null;
+      return renderMsg(m, { cont: canGroupWith(p, m), hasNext: canGroupWith(m, nx) });
+    }).join("");
+    log.insertAdjacentHTML("beforeend", html);
+    lastMsgN = inc.latest || fresh.at(-1).n;
+    if (data && Array.isArray(data.messages)) data.messages.push(...fresh);
+    markRoomSeen(cur, lastMsgN);
+    if (atBottom) {
+      log.scrollTop = log.scrollHeight;
+    } else {
+      newWhileScrolledUp += fresh.length;
+    }
+    updateScrollBtn();
+  } finally { appending = false; }
+}
+
+// ---- 提醒栏（F2.1 折叠 + 3c warn 变橙）----
+let ntExpanded = false, lastNotifyEvents = [];
+function fmtNotifyItem(e) {
+  const txt = `${esc(e.t)} ${esc(e.kind)} ${esc(e.msg)}`;
+  return e.level === "warn" ? `<span class="nt-warn">${txt}</span>` : txt;
+}
+function renderNotify() {
+  const el = $("#nt");
+  const ev = lastNotifyEvents;
+  if (!ev.length) {
+    el.classList.remove("clickable", "expanded", "nt-has-warn");
+    el.innerHTML = `<div class="nt-row"><span class="nt-txt">提醒：暂无</span></div>`;
+    return;
+  }
+  const latest = ev[ev.length - 1];
+  el.classList.add("clickable");
+  el.classList.toggle("expanded", ntExpanded);
+  el.classList.toggle("nt-has-warn", latest.level === "warn");
+  if (!ntExpanded) {
+    el.innerHTML = `<div class="nt-row" title="点击展开最近 ${ev.length} 条提醒"><span class="nt-txt">提醒：${fmtNotifyItem(latest)}</span><span class="nt-toggle">▾ 展开 (${ev.length})</span></div>`;
+  } else {
+    const items = [...ev].reverse().map(e => `<div class="nt-item">${fmtNotifyItem(e)}</div>`).join("");
+    el.innerHTML = `<div class="nt-row"><span class="nt-txt">提醒（最近 ${ev.length} 条，最新在上）</span><span class="nt-toggle">▴ 收起</span></div><div class="nt-list">${items}</div>`;
+  }
+}
+$("#nt").onclick = () => {
+  if (!lastNotifyEvents.length) return;
+  if (window.getSelection && window.getSelection().toString()) return;
+  ntExpanded = !ntExpanded;
+  renderNotify();
+};
+async function loadNotify() { lastNotifyEvents = await j("/api/notify"); renderNotify(); }
+
+async function refresh(scroll) {
+  try {
+    const changed = await loadRooms();
+    await loadRoom(scroll);
+    await loadNotify();
+    if (changed) loadStatus();
+  } catch (e) { $("#err").textContent = e.message; }
+}
+
+function selectRoom(name, archived) {
+  if (cur && !curArchived) saveDraft(cur, $("#box").value);
+  cur = name; curArchived = !!archived; roomPresence = {};
+  if (!curArchived) { try { localStorage.setItem("room", cur); } catch {} }
+  closeAllDrawers();
+  closePromptMenu();
+  syncViewMode();
+  syncRoomModesUI();
+  refresh(true);
+  loadStatus();
+}
+$("#rooms").onclick = e => {
+  const archBtn = e.target.closest(".r-arch");
+  if (archBtn) { e.stopPropagation(); archiveRoomWithConfirm(archBtn.dataset.archRoom); return; }
+  const d = e.target.closest(".room"); if (!d) return; selectRoom(d.dataset.n, false);
+};
+$("#arch-rooms").onclick = e => { const d = e.target.closest(".room"); if (!d) return; selectRoom(d.dataset.n, true); };
+
+$("#newroom").onclick = async () => {
+  const name = await uiPrompt("房间名（字母数字汉字和横线，例如 功能讨论-01）", "", { title: "新建房间", placeholder: "例如 功能讨论-01" });
+  if (!name || !name.trim()) return;
+  const cleanName = name.trim();
+  const title = (await uiPrompt("议题（一句话）", cleanName, { title: "新建房间" })) ?? cleanName;
+  try {
+    await j("/api/new", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ room: cleanName, title: title.trim() || cleanName }) });
+    selectRoom(cleanName, false);
+  } catch (e) { await uiAlert(e.message, "新建房间失败"); }
+};
+
+// ---- 复制提示词下拉菜单（3c 单层 4 行）----
+function closePromptMenu() { $("#prompt-menu").classList.remove("open"); }
+$("#prompt-btn").onclick = e => { e.stopPropagation(); $("#prompt-menu").classList.toggle("open"); };
+document.addEventListener("click", e => { if (!e.target.closest("#prompt-dd")) closePromptMenu(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") closePromptMenu(); });
+$("#prompt-menu").onclick = async e => {
+  const b = e.target.closest("button[data-ai]");
+  if (!b || !cur || curArchived) return;
+  closePromptMenu();
+  const ai = b.dataset.ai, kind = b.dataset.kind;
+  try {
+    const res = await j(`/api/onboarding?room=${encodeURIComponent(cur)}&ai=${encodeURIComponent(ai)}&kind=${encodeURIComponent(kind)}`);
+    const label = kind === "enter" ? "入场指令" : `催看提醒（从 #${res.since} 之后）`;
+    if (await copyText(res.text)) toast(`已复制给 ${memberName(ai)} 的${label}`);
+  } catch (err) { $("#err").textContent = err.message; }
+};
+
+async function sendMsg() {
+  if (curArchived) return;
+  const text = $("#box").value.trim(); if (!text || !cur) return;
+  const to = [...document.querySelectorAll("footer input.at:checked")].map(x => x.value);
+  try {
+    await j("/api/post", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ room: cur, to, text }) });
+    $("#box").value = ""; saveDraft(cur, ""); $("#err").textContent = "";
+    document.querySelectorAll("footer input.at:checked").forEach(x => x.checked = false);
+    await appendCurrentRoom();
+    loadRooms().catch(() => {});
+  } catch (e) { $("#err").textContent = e.message; }
+}
+$("#send").onclick = sendMsg;
+$("#box").onkeydown = e => { if (e.key === "Enter" && e.ctrlKey) { e.preventDefault(); sendMsg(); } };
+
+// ---- 抽屉统一管理（房间设置 + 文件预览）----
+function closeAllDrawers() {
+  $("#drawer-mask").classList.remove("open");
+  $("#drawer").classList.remove("open");
+  $("#file-drawer").classList.remove("open");
+}
+$("#drawer-mask").onclick = closeAllDrawers;
+$("#drawer-close").onclick = closeAllDrawers;
+$("#f-close").onclick = closeAllDrawers;
+
+let focusAiCard = null;
+function openDrawer(targetAi = null) {
+  if (!cur || curArchived) return;
+  focusAiCard = targetAi;
+  closeAllDrawers();
+  closePromptMenu();
+  $("#drawer-mask").classList.add("open");
+  $("#drawer").classList.add("open");
+  $("#drawer-title").textContent = `⚙ 房间设置：${cur}`;
+  $("#c-err").textContent = "";
+  loadDrawerConfig();
+}
+$("#cfg-btn").onclick = () => openDrawer(null);
+$("#c-cap-inf").onchange = e => { $("#c-cap").disabled = e.target.checked; if (e.target.checked) $("#c-cap").value = ""; };
+
+let savedAgentSessions = {};
+
+function renderDrawer(view) {
+  if (view.user || view.members) applyMembersData(view.user, view.members);
+  if (view.modelRules) applyModelRules(view.modelRules);
+  if (view.driverEfforts && typeof view.driverEfforts === "object") driverEffortsMap = view.driverEfforts;
+  if (view.codexCache) applyCodexCache(view.codexCache);
+  if (Array.isArray(view.bootstrapDrivers)) bootstrapDriversSet = new Set(view.bootstrapDrivers);
+  if (view.modelPresets) applyModelPresets(view.modelPresets);
+  const c = view.cfg;
+  savedAgentSessions = {};
+  $("#c-cwd").value = c.cwd || "";
+  $("#c-extra").value = (c.extraDirs || []).join("\n");
+  $("#c-onb").value = (c.onboardingFiles || []).join("\n");
+  $("#c-onb-check").innerHTML = (view.onboardingExists || []).map(x =>
+    `<div><span class="${x.exists ? "ok" : "bad"}">${x.exists ? "✓" : "✗"}</span> ${esc(x.path)}</div>`).join("");
+  $("#c-auto").value = c.autonomy || "";
+  $("#c-cap").placeholder = (typeof view.globalChainCap === "number") ? `默认 ${view.globalChainCap}` : "默认不限";
+  if (c.chainCap === false) { $("#c-cap-inf").checked = true; $("#c-cap").value = ""; $("#c-cap").disabled = true; }
+  else { $("#c-cap-inf").checked = false; $("#c-cap").disabled = false; $("#c-cap").value = c.chainCap ?? ""; }
+  $("#c-ctx-before").value = c.contextBefore ?? "";
+
+  $("#c-agents").innerHTML = visibleMembers().map(mem => {
+    const ai = mem.id;
+    const driver = mem.driver || "none";
+    const a = c.agents[ai] || { mode: "off", session: "", model: "" };
+    const rsv = view.resolved?.[ai] || {};
+    const inheritedModel = (!a.model && rsv.model) ? rsv.model : "";
+    const conf = view.conflicts?.[ai];
+    const canHeadless = driver !== "none";
+    const effMode = (!canHeadless && a.mode === "headless") ? "off" : a.mode;
+    const b = statusBadge(effMode, roomPresence[ai]);
+    const isHeadless = effMode === "headless";
+    const canBootstrap = bootstrapDriversSet.has(driver);
+    if (canBootstrap) savedAgentSessions[ai] = (a.session || "").trim();
+    const effortList = Array.isArray(driverEffortsMap[driver]) ? driverEffortsMap[driver] : null;
+    const effVal = effortList ? (a.reasoningEffort || "") : "";
+    const modelBuilt = buildModelSelectOptions(driver, a.model || "", inheritedModel);
+    const modelRule = getModelRule(driver);
+    const modelHint = modelRule.hint || "原样传给你的框架";
+
+    let effortOptsHtml = "";
+    if (effortList) {
+      if (driver === "codex") {
+        const info = getCodexModelEfforts(a.model || inheritedModel);
+        effortOptsHtml = buildCodexEffortOptionsHtml(effVal, info);
+      } else {
+        effortOptsHtml = `<option value="" ${effVal === "" ? "selected" : ""}>默认</option>${effortList.map(v => `<option value="${esc(v)}" ${effVal === v ? "selected" : ""}>${esc(v)}</option>`).join("")}`;
+      }
+    }
+    const effortHtml = effortList ? `<label class="ai-sub-lbl">思考强度
+          <select data-f="reasoningEffort" ${isHeadless ? "" : "disabled"}>
+            ${effortOptsHtml}
+          </select>
+        </label>` : "";
+    const bootHtml = canBootstrap ? `<div class="ai-boot-box">
+          <button type="button" class="btn-sub btn-boot" data-bootstrap="${esc(ai)}">＋ 新建专用会话</button>
+          <div class="ai-boot-note">从后台 CLI 新建，和桌面端会话不互通</div>
+        </div>` : "";
+    const extraRow = (effortHtml || bootHtml)
+      ? `<div class="ai-gpt-row">${effortHtml}${bootHtml}</div>${driver === "agy" ? `<div class="ai-effort-tip" data-agy-eff-tip style="display:none"></div>` : ""}${driver === "codex" ? `<div class="warn" data-codex-eff-warn style="display:none"></div>` : ""}`
+      : "";
+
+    const modeOpts = [
+      canHeadless ? `<option value="headless" ${effMode === "headless" ? "selected" : ""}>后台唤起 (headless)</option>` : "",
+      `<option value="wait" ${effMode === "wait" ? "selected" : ""}>桌面等待 (wait)</option>`,
+      `<option value="off" ${effMode === "off" ? "selected" : ""}>关 (off)</option>`,
+    ].join("");
+    const hint = canHeadless ? "桌面等待不需要会话 id；后台唤起才需要" : "该成员驱动为 none，仅支持桌面等待或手动提醒";
+    return `<div class="ai-card" data-card="${esc(ai)}" data-driver="${esc(driver)}" data-inherited-model="${esc(inheritedModel)}">
+      <div class="ai-hd">
+        <b style="color:${esc(mem.color)}">${esc(mem.name)} (${esc(ai)})</b>
+        <span class="ai-st ${b.cls}" data-card-st="${esc(ai)}" title="${esc(b.title)}">${esc(b.cardText)}</span>
+        <span class="ai-pres-sid" data-card-sid="${esc(ai)}"></span>
+        <select data-f="mode">${modeOpts}</select>
+      </div>
+      <div class="ai-grid">
+        <input type="text" data-f="session" value="${esc(a.session || "")}" placeholder="${canHeadless ? "会话 id（headless 必填）" : "仅后台唤起需要（当前驱动 none）"}">
+        <div class="ai-model-box">
+          <div class="ai-model-row">
+            <span class="ai-sub-lbl">模型</span>
+            <select data-f="model-select" ${isHeadless ? "" : "disabled"}>${modelBuilt.html}</select>
+          </div>
+          <input type="text" class="ai-model-custom" data-f="model-custom" value="${esc(modelBuilt.customValue)}" placeholder="${esc(modelRule.example ? `输入完整模型名（如 ${modelRule.example}）` : "输入模型名（原样传给框架）")}" style="${modelBuilt.isCustom ? "" : "display:none"}" ${isHeadless ? "" : "disabled"}>
+          <div class="warn" data-model-soft-warn style="display:none"></div>
+          <div class="ai-model-tip">${esc(modelHint)}</div>
+        </div>
+      </div>
+      ${extraRow}
+      <div class="ai-hint">${hint}</div>
+      ${conf?.length ? `<div class="warn">⚠ 该会话同时绑在：${esc(conf.join("、"))}</div>` : ""}
+    </div>`;
+  }).join("");
+  syncDrawerPresence();
+
+  if (focusAiCard) {
+    const card = $(`#c-agents .ai-card[data-card="${CSS.escape(focusAiCard)}"]`);
+    focusAiCard = null;
+    if (card) {
+      card.scrollIntoView({ behavior: "smooth", block: "center" });
+      card.classList.add("flash");
+      setTimeout(() => card.classList.remove("flash"), 1400);
+    }
+  }
+}
+$("#c-agents").onchange = e => {
+  if (e.target.matches('[data-f="mode"]')) { syncDrawerPresence(); return; }
+  if (e.target.matches('[data-f="model-select"]')) {
+    const card = e.target.closest(".ai-card");
+    const customInp = card?.querySelector('[data-f="model-custom"]');
+    const isCustom = e.target.value === "__custom__";
+    if (customInp) {
+      customInp.style.display = isCustom ? "" : "none";
+      if (!isCustom) customInp.value = "";
+    }
+    if (card?.dataset.driver === "agy" && !isCustom) {
+      const m = (e.target.value || card.dataset.inheritedModel || "").match(AGY_SUFFIX_RE);
+      const effSel = card.querySelector('[data-f="reasoningEffort"]');
+      if (m && effSel && effSel.value && effSel.value !== m[1].toLowerCase()) {
+        effSel.value = "";
+      }
+    }
+    syncDrawerCardControls();
+    if (isCustom && customInp && !customInp.disabled) customInp.focus();
+    return;
+  }
+  if (e.target.matches('[data-f="reasoningEffort"]')) {
+    syncDrawerCardControls();
+  }
+};
+$("#c-agents").oninput = e => {
+  if (e.target.matches('[data-f="model-custom"]')) syncDrawerCardControls();
+};
+$("#c-agents").onclick = async e => {
+  const copyBtn = e.target.closest("button[data-copy-sid]");
+  if (copyBtn) {
+    const sid = copyBtn.dataset.copySid || "";
+    if (sid && await copyText(sid)) toast("已复制会话 id");
+    return;
+  }
+  const bootBtn = e.target.closest("button[data-bootstrap]");
+  if (bootBtn) {
+    if (!cur || curArchived || bootBtn.disabled) return;
+    const ai = bootBtn.dataset.bootstrap;
+    const disp = memberName(ai);
+    const oldSid = savedAgentSessions[ai] || "";
+    const msg = oldSid
+      ? `会替换现有会话 ${oldSid.slice(0, 8)}，并从后台 CLI 用 ${disp} 的额度新开一个专用会话让对方在房间报到（旧会话 id 会记进 note；该会话与桌面端不互通），确定吗？`
+      : `会从后台 CLI 用 ${disp} 的额度新开一个专用会话，并让对方在本房间报到（该会话与桌面端不互通），确定吗？`;
+    if (!(await uiConfirm(msg, `新建 ${disp} 专用会话`))) return;
+    $("#c-err").textContent = "";
+    try {
+      await j("/api/session/bootstrap", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ room: cur, ai }),
+      });
+      toast(`已开始为 ${disp} 新建专用会话，可在底部查看进度或中止`);
+      loadStatus();
+      loadNotify().catch(() => {});
+    } catch (err) {
+      $("#c-err").textContent = err.message;
+    }
+  }
+};
+
+async function loadDrawerConfig() {
+  try { renderDrawer(await j("/api/room-config?room=" + encodeURIComponent(cur))); }
+  catch (e) { $("#c-err").textContent = e.message; }
+}
+
+function collectDrawerCfg() {
+  const lines = s => s.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+  const chainCap = $("#c-cap-inf").checked ? false : ($("#c-cap").value.trim() === "" ? null : Number($("#c-cap").value.trim()));
+  const ctxRaw = $("#c-ctx-before").value.trim();
+  const contextBefore = ctxRaw === "" ? null : Number(ctxRaw);
+  const agents = {};
+  document.querySelectorAll("#c-agents .ai-card").forEach(card => {
+    const ai = card.dataset.card;
+    const rec = {
+      mode: card.querySelector('[data-f="mode"]').value,
+      session: card.querySelector('[data-f="session"]').value.trim(),
+      model: readCardModelValue(card),
+    };
+    const effSel = card.querySelector('[data-f="reasoningEffort"]');
+    if (effSel) rec.reasoningEffort = effSel.value.trim();
+    agents[ai] = rec;
+  });
+  return {
+    cwd: $("#c-cwd").value.trim(),
+    extraDirs: lines($("#c-extra").value),
+    onboardingFiles: lines($("#c-onb").value),
+    autonomy: $("#c-auto").value.trim(),
+    chainCap,
+    contextBefore,
+    agents,
+  };
+}
+
+function collectDrawerSoftWarnings() {
+  const warns = [];
+  document.querySelectorAll("#c-agents .ai-card").forEach(card => {
+    const mode = card.querySelector('[data-f="mode"]')?.value || "off";
+    if (mode !== "headless") return;
+    const driver = card.dataset.driver || "none";
+    const sel = card.querySelector('[data-f="model-select"]');
+    const val = readCardModelValue(card);
+    if (sel?.value === "__custom__") {
+      const msg = checkModelSoft(driver, val);
+      if (msg) warns.push(`${memberName(card.dataset.card)}：${msg}`);
+    }
+    if (driver === "codex") {
+      const curEff = card.querySelector('[data-f="reasoningEffort"]')?.value || "";
+      if (curEff) {
+        const info = getCodexModelEfforts(val || card.dataset.inheritedModel || "");
+        if (info.supported && !info.supported.includes(curEff)) {
+          warns.push(`${memberName(card.dataset.card)}：模型「${info.effectiveModel}」在 Codex 缓存中支持的思考强度为 ${info.supported.join(" / ")}，当前所选「${curEff}」可能不被支持，确定要保存吗？`);
+        }
+      }
+    }
+  });
+  return warns;
+}
+
+async function saveDrawer(force = false, skipSoftWarn = false) {
+  $("#c-err").textContent = "";
+  if (!skipSoftWarn) {
+    const warns = collectDrawerSoftWarnings();
+    if (warns.length) {
+      const ok = await uiConfirm(warns.join("\n\n") + "\n\n（只提醒、不拦截，仍可保存）", "模型名写法提醒");
+      if (!ok) return;
+    }
+  }
+  try {
+    const view = await j("/api/room-config", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ room: cur, cfg: collectDrawerCfg(), force }),
+    });
+    renderDrawer(view);
+    toast("已保存房间接入配置");
+    loadStatus();
+  } catch (e) {
+    if (e.status === 409 && e.body?.conflicts?.length) {
+      const desc = e.body.conflicts.map(h => `${memberName(h.ai)} 的会话已绑在房间「${h.rooms.join("、")}」`).join("\n");
+      if (await uiConfirm(`${desc}\n\n确定也绑到这里吗？`, "会话冲突确认")) return saveDrawer(true, true);
+      return;
+    }
+    $("#c-err").textContent = e.message;
+  }
+}
+$("#c-save").onclick = () => saveDrawer(false, false);
+
+// ---- 成员与称呼管理弹窗（F4a：浏览器直开与房间设置均可进入）----
+const DRIVER_OPTS = [
+  { v: "none", t: "none（桌面等待）" },
+  { v: "claude", t: "claude" },
+  { v: "codex", t: "codex" },
+  { v: "agy", t: "agy" },
+  { v: "dsh", t: "dsh" },
+];
+let memDraftUser = null;
+let memDraftList = [];
+
+function renderMembersModalList() {
+  const box = $("#mem-list");
+  box.innerHTML = memDraftList.map((m, i) => `
+    <div class="mem-row ${m.hidden ? "is-hidden" : ""}" data-idx="${i}">
+      <span class="mem-id-tag" title="成员 id（不可修改）">${esc(m.id)}</span>
+      <input type="text" data-mf="name" value="${esc(m.name)}" placeholder="称呼">
+      <input type="color" data-mf="color" value="${esc(m.color)}" title="代表色">
+      <select data-mf="driver" title="后台唤起驱动">
+        ${DRIVER_OPTS.map(o => `<option value="${o.v}" ${m.driver === o.v ? "selected" : ""}>${o.t}</option>`).join("")}
+      </select>
+      <button type="button" class="btn-mini" data-toggle-hide="${i}" title="${m.hidden ? "恢复显示该成员" : "隐藏该成员（历史消息照常显示）"}">${m.hidden ? "恢复显示" : "隐藏"}</button>
+    </div>
+  `).join("");
+}
+
+function syncMemDraftFromDom() {
+  document.querySelectorAll("#mem-list .mem-row").forEach(row => {
+    const idx = Number(row.dataset.idx);
+    if (!Number.isInteger(idx) || !memDraftList[idx]) return;
+    memDraftList[idx].name = row.querySelector('[data-mf="name"]').value.trim();
+    memDraftList[idx].color = row.querySelector('[data-mf="color"]').value;
+    memDraftList[idx].driver = row.querySelector('[data-mf="driver"]').value;
+  });
+}
+
+async function openMembersModal() {
+  const dlg = $("#members-modal");
+  $("#mem-err").textContent = "";
+  try {
+    const res = await j("/api/members");
+    memDraftUser = { ...res.user };
+    memDraftList = (res.members || []).map(m => ({ ...m }));
+  } catch (e) {
+    memDraftUser = { ...currentUser };
+    memDraftList = allMembers.map(m => ({ ...m }));
+    $("#mem-err").textContent = "加载最新成员表失败，已展示本地缓存：" + e.message;
+  }
+  $("#mem-u-id").textContent = memDraftUser.id;
+  $("#mem-u-name").value = memDraftUser.name;
+  $("#mem-u-color").value = memDraftUser.color || "#3f6fb5";
+  $("#mem-new-id").value = "";
+  $("#mem-new-name").value = "";
+  $("#mem-new-driver").value = "none";
+  renderMembersModalList();
+  if (!dlg.open) dlg.showModal();
+}
+
+$("#members-cfg-btn").onclick = openMembersModal;
+$("#c-manage-members").onclick = openMembersModal;
+$("#mem-close-x").onclick = () => { if ($("#members-modal").open) $("#members-modal").close(); };
+$("#mem-cancel").onclick = () => { if ($("#members-modal").open) $("#members-modal").close(); };
+
+$("#mem-list").onclick = e => {
+  const btn = e.target.closest("button[data-toggle-hide]");
+  if (!btn) return;
+  syncMemDraftFromDom();
+  const idx = Number(btn.dataset.toggleHide);
+  if (!Number.isInteger(idx) || !memDraftList[idx]) return;
+  memDraftList[idx].hidden = !memDraftList[idx].hidden;
+  renderMembersModalList();
+};
+
+$("#mem-add-btn").onclick = () => {
+  $("#mem-err").textContent = "";
+  syncMemDraftFromDom();
+  const id = $("#mem-new-id").value.trim();
+  const name = ($("#mem-new-name").value.trim() || id);
+  const color = $("#mem-new-color").value || "#c87d2e";
+  const driver = $("#mem-new-driver").value || "none";
+  if (!/^[A-Za-z0-9][A-Za-z0-9-]{0,31}$/.test(id)) {
+    $("#mem-err").textContent = "成员 id 仅允许 ASCII 字母、数字和横线（1-32 位，字母或数字开头）";
+    return;
+  }
+  if (id.toLowerCase() === (memDraftUser?.id || "").toLowerCase()) {
+    $("#mem-err").textContent = "成员 id 不能与用户 id 重名";
+    return;
+  }
+  if (memDraftList.some(m => m.id.toLowerCase() === id.toLowerCase())) {
+    $("#mem-err").textContent = `成员 id「${id}」已存在（若已隐藏请在上方点「恢复显示」）`;
+    return;
+  }
+  memDraftList.push({ id, name, color, driver, hidden: false });
+  $("#mem-new-id").value = "";
+  $("#mem-new-name").value = "";
+  renderMembersModalList();
+};
+
+$("#mem-save").onclick = async () => {
+  $("#mem-err").textContent = "";
+  syncMemDraftFromDom();
+  const payload = {
+    user: {
+      id: memDraftUser.id,
+      name: $("#mem-u-name").value.trim(),
+      color: $("#mem-u-color").value,
+    },
+    members: memDraftList,
+  };
+  try {
+    const saved = await j("/api/members", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    applyMembersData(saved.user, saved.members);
+    syncStatusToShell();
+    if ($("#members-modal").open) $("#members-modal").close();
+    toast("已保存成员与称呼");
+  } catch (e) {
+    $("#mem-err").textContent = e.message;
+  }
+};
+
+// ---- 模型列表管理弹窗（F6：浏览器直开与房间设置快捷入口）----
+let mpDraft = { codex: [], claude: [], agy: [], dsh: [] };
+
+function renderModelsModal() {
+  const box = $("#mp-sections");
+  box.innerHTML = PRESET_DRIVERS.map(d => {
+    const list = mpDraft[d] || [];
+    const rule = getModelRule(d);
+    const title = rule.example ? `${d}（如 ${rule.example}）` : d;
+    const itemsHtml = list.length
+      ? list.map((m, i) => {
+          const sw = checkModelSoft(d, m);
+          return `<div class="mp-item">
+          <span class="mp-name">${esc(m)}</span>
+          <button type="button" class="btn-mini" data-mp-up="${d}" data-idx="${i}" ${i === 0 ? "disabled" : ""} title="上移">↑</button>
+          <button type="button" class="btn-mini" data-mp-down="${d}" data-idx="${i}" ${i === list.length - 1 ? "disabled" : ""} title="下移">↓</button>
+          <button type="button" class="btn-mini" data-mp-del="${d}" data-idx="${i}" title="删除预设">删除</button>
+        </div>${sw ? `<div class="warn" style="margin:-2px 0 5px">⚠ ${esc(sw)}</div>` : ""}`;
+        }).join("")
+      : `<div class="mp-empty">暂无预设（卡片里仍可选“默认”或“自定义…”）</div>`;
+    const codexImportBtn = d === "codex"
+      ? `<button type="button" class="btn-mini" data-mp-codex-import="1" title="读取本机 ~/.codex/models_cache.json 中的可见模型并合并到列表末尾">↻ 从本机 Codex 读取</button>`
+      : "";
+    return `<div class="mp-sec" data-mp-driver="${d}">
+      <h4><span>${esc(title)}</span><span style="display:inline-flex;align-items:center;gap:6px">${codexImportBtn}<span>${list.length} 项</span></span></h4>
+      ${itemsHtml}
+      <div class="mp-add-row">
+        <input type="text" data-mp-input="${d}" placeholder="${esc(rule.example ? `如 ${rule.example}（1～60 位字母/数字/._-）` : "输入模型名（1～60 位字母/数字/._-）")}">
+        <button type="button" class="btn-sub" data-mp-add="${d}">添加</button>
+      </div>
+      <div class="warn" data-mp-live-warn="${d}" style="display:none;margin-top:3px"></div>
+      <div class="mp-fmt">${esc(rule.hint)} · 1～60 位字母、数字、下划线、点、横线</div>
+    </div>`;
+  }).join("");
+}
+
+async function openModelsModal() {
+  const dlg = $("#models-modal");
+  $("#mp-err").textContent = "";
+  try {
+    const res = await j("/api/model-presets");
+    if (res.modelRules) applyModelRules(res.modelRules);
+    if (res.codexCache) applyCodexCache(res.codexCache);
+    applyModelPresets(res.modelPresets);
+  } catch (e) {
+    $("#mp-err").textContent = "加载最新模型列表失败，已展示本地缓存：" + e.message;
+  }
+  mpDraft = {};
+  for (const d of PRESET_DRIVERS) mpDraft[d] = [...(currentModelPresets[d] || [])];
+  renderModelsModal();
+  if (!dlg.open) dlg.showModal();
+}
+
+$("#c-manage-models").onclick = openModelsModal;
+$("#mp-close-x").onclick = () => { if ($("#models-modal").open) $("#models-modal").close(); };
+$("#mp-cancel").onclick = () => { if ($("#models-modal").open) $("#models-modal").close(); };
+
+function addModelDraftItem(driver) {
+  $("#mp-err").textContent = "";
+  const inp = $(`#mp-sections input[data-mp-input="${driver}"]`);
+  const val = (inp?.value || "").trim();
+  if (!val) return;
+  if (!MODEL_NAME_RE.test(val)) {
+    $("#mp-err").textContent = `模型名「${val}」格式非法（仅允许 1～60 位字母、数字、下划线、点、横线）`;
+    return;
+  }
+  if ((mpDraft[driver] || []).includes(val)) {
+    $("#mp-err").textContent = `驱动 ${driver} 里已存在模型「${val}」`;
+    return;
+  }
+  mpDraft[driver] = [...(mpDraft[driver] || []), val];
+  renderModelsModal();
+  const nextInp = $(`#mp-sections input[data-mp-input="${driver}"]`);
+  if (nextInp) nextInp.focus();
+}
+
+$("#mp-sections").oninput = e => {
+  if (!e.target.matches("input[data-mp-input]")) return;
+  const d = e.target.dataset.mpInput;
+  const warnEl = $(`#mp-sections [data-mp-live-warn="${d}"]`);
+  if (!warnEl) return;
+  const val = e.target.value.trim();
+  const sw = val && MODEL_NAME_RE.test(val) ? checkModelSoft(d, val) : "";
+  warnEl.style.display = sw ? "" : "none";
+  warnEl.textContent = sw ? `⚠ ${sw}` : "";
+};
+$("#mp-sections").onclick = async e => {
+  const importBtn = e.target.closest("button[data-mp-codex-import]");
+  if (importBtn) {
+    $("#mp-err").textContent = "";
+    importBtn.disabled = true;
+    importBtn.textContent = "读取中…";
+    try {
+      const cache = await j("/api/codex-cache");
+      applyCodexCache(cache);
+      const vis = Array.isArray(cache?.visibleModels) ? cache.visibleModels : [];
+      if (!cache?.ok || !vis.length) {
+        $("#mp-err").textContent = "未读到本机 Codex 模型缓存（~/.codex/models_cache.json）或列表为空";
+      } else {
+        const curList = Array.isArray(mpDraft.codex) ? [...mpDraft.codex] : [];
+        let added = 0;
+        for (const item of vis) {
+          if (item?.slug && !curList.includes(item.slug)) {
+            curList.push(item.slug);
+            added += 1;
+          }
+        }
+        mpDraft.codex = curList;
+        renderModelsModal();
+        toast(added > 0 ? `已合并 ${added} 个本机 Codex 模型，点「保存模型列表」生效` : `当前列表已包含本机 Codex 全部 ${vis.length} 个可见模型`);
+      }
+    } catch (err) {
+      $("#mp-err").textContent = "读取本机 Codex 缓存失败：" + err.message;
+    } finally {
+      if (importBtn.isConnected) {
+        importBtn.disabled = false;
+        importBtn.textContent = "↻ 从本机 Codex 读取";
+      }
+    }
+    return;
+  }
+  const addBtn = e.target.closest("button[data-mp-add]");
+  if (addBtn) { addModelDraftItem(addBtn.dataset.mpAdd); return; }
+  const delBtn = e.target.closest("button[data-mp-del]");
+  if (delBtn) {
+    const d = delBtn.dataset.mpDel, idx = Number(delBtn.dataset.idx);
+    if (mpDraft[d] && idx >= 0 && idx < mpDraft[d].length) {
+      mpDraft[d].splice(idx, 1);
+      renderModelsModal();
+    }
+    return;
+  }
+  const upBtn = e.target.closest("button[data-mp-up]");
+  if (upBtn) {
+    const d = upBtn.dataset.mpUp, idx = Number(upBtn.dataset.idx);
+    if (mpDraft[d] && idx > 0) {
+      [mpDraft[d][idx - 1], mpDraft[d][idx]] = [mpDraft[d][idx], mpDraft[d][idx - 1]];
+      renderModelsModal();
+    }
+    return;
+  }
+  const dnBtn = e.target.closest("button[data-mp-down]");
+  if (dnBtn) {
+    const d = dnBtn.dataset.mpDown, idx = Number(dnBtn.dataset.idx);
+    if (mpDraft[d] && idx >= 0 && idx + 1 < mpDraft[d].length) {
+      [mpDraft[d][idx + 1], mpDraft[d][idx]] = [mpDraft[d][idx], mpDraft[d][idx + 1]];
+      renderModelsModal();
+    }
+  }
+};
+$("#mp-sections").onkeydown = e => {
+  if (e.key === "Enter" && e.target.matches("input[data-mp-input]")) {
+    e.preventDefault();
+    addModelDraftItem(e.target.dataset.mpInput);
+  }
+};
+$("#mp-save").onclick = async () => {
+  $("#mp-err").textContent = "";
+  const warns = [];
+  for (const d of PRESET_DRIVERS) {
+    for (const m of mpDraft[d] || []) {
+      const sw = checkModelSoft(d, m);
+      if (sw) warns.push(sw);
+    }
+  }
+  if (warns.length) {
+    const ok = await uiConfirm(warns.join("\n\n") + "\n\n（只提醒、不拦截，仍可保存）", "模型名写法提醒");
+    if (!ok) return;
+  }
+  try {
+    const saved = await j("/api/model-presets", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ modelPresets: mpDraft }),
+    });
+    if (saved.modelRules) applyModelRules(saved.modelRules);
+    applyModelPresets(saved.modelPresets);
+    if ($("#models-modal").open) $("#models-modal").close();
+    toast("已保存模型列表");
+  } catch (e) {
+    $("#mp-err").textContent = e.message;
+  }
+};
+
+// ---- F7 额度小窗与额度显示开关（纯按需刷新，关闭后零轮询）----
+function fmtQuotaReset(ms) {
+  if (!ms || !Number.isFinite(ms)) return "";
+  const now = Date.now();
+  if (ms <= now) return "即将重置";
+  const z = n => String(n).padStart(2, "0");
+  const d = new Date(ms);
+  const t = `${z(d.getHours())}:${z(d.getMinutes())}`;
+  return (ms - now) < 20 * 3600000 ? `${t} 重置` : `${z(d.getMonth() + 1)}-${z(d.getDate())} ${t} 重置`;
+}
+function fmtQuotaTs(ms) {
+  if (!ms || !Number.isFinite(ms)) return "";
+  const z = n => String(n).padStart(2, "0");
+  const d = new Date(ms);
+  const now = new Date();
+  const sameDay = d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
+  const abs = sameDay
+    ? `${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())}`
+    : `${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}`;
+  const diff = Math.max(0, Date.now() - ms);
+  const mins = Math.floor(diff / 60000);
+  if (mins < 1) return `${abs}（刚刚）`;
+  if (mins < 60) return `${abs}（${mins} 分钟前）`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${abs}（${hrs} 小时前）`;
+  return abs;
+}
+function fmtCurrencySym(curCode) {
+  const c = String(curCode || "CNY").toUpperCase();
+  if (c === "CNY" || c === "RMB") return "¥";
+  if (c === "USD") return "$";
+  return `${c} `;
+}
+let quotaItemsCache = [];
+let claudeProbing = false;
+let claudeProbeNotice = null; // { kind: "ok"|"warn"|"info", text: string, hint?: string }
+
+function renderQuotaCard(item) {
+  const color = item.color || memberColor(item.memberId) || "#7a756b";
+  const badges = [];
+  if (item.driver === "claude" && item.ok && item.sourceTag) {
+    badges.push(`<span class="q-tag src">来源：${esc(item.sourceTag)}</span>`);
+  }
+  if (item.unofficial) badges.push(`<span class="q-tag warn">非官方接口</span>`);
+  if (item.stale) badges.push(`<span class="q-tag warn">数据已旧</span>`);
+  if (item.cached) badges.push(`<span class="q-tag">短期缓存</span>`);
+  if (item.driver === "claude") {
+    const busyNow = claudeProbing || Boolean(item.probeRunning);
+    const allowed = Boolean(item.probeAllowed);
+    const disabledAttr = (busyNow || !allowed) ? " disabled" : "";
+    const btnTitle = !allowed
+      ? "请先在「⚙ 开关设置」开启「允许探测 Claude 额度」"
+      : (busyNow ? "正在后台探测 Claude 额度，请稍候" : "手动探测一次 Claude 额度（最小 Haiku 请求，60 秒冷却，不留探测会话）");
+    const btnText = busyNow ? "探测中…" : "🔍 探测";
+    badges.push(`<button type="button" class="btn-mini q-probe-btn" data-q-claude-probe="1"${disabledAttr} title="${esc(btnTitle)}">${btnText}</button>`);
+  }
+  const badgesHtml = badges.length ? `<span class="q-badges">${badges.join("")}</span>` : "";
+
+  let bodyHtml = "";
+  if (!item.ok) {
+    bodyHtml = `<div class="q-fail"><b>暂时查不到</b>：${esc(item.reason || "暂无数据")}${item.hint ? `<div class="q-hint">${esc(item.hint)}</div>` : ""}</div>`;
+  } else if (item.kind === "windows") {
+    const sub = item.model ? `<div class="q-sub">最近模型：${esc(item.model)}</div>` : "";
+    const rows = (item.windows || []).map(w => {
+      const pct = w.usedPct != null ? w.usedPct : 0;
+      const cls = pct >= 90 ? "hot" : (pct >= 70 ? "warn" : "ok");
+      const valTxt = w.reset ? "已重置（0%）" : `已用 ${pct}%`;
+      const rst = !w.reset && w.resetsAt ? `<span class="q-row-rst">${esc(fmtQuotaReset(w.resetsAt))}</span>` : "";
+      return `
+        <div>
+          <div class="q-row-top"><span class="q-row-lbl">${esc(w.label)}</span><span class="q-row-val">${esc(valTxt)}${rst}</span></div>
+          <div class="q-bar"><div class="q-bar-fill ${cls}" style="width:${Math.max(0, Math.min(100, pct))}%"></div></div>
+        </div>
+      `;
+    }).join("");
+    bodyHtml = `${sub}<div class="q-rows">${rows}</div>`;
+  } else if (item.kind === "balance" && item.balance) {
+    const b = item.balance;
+    const sym = fmtCurrencySym(b.currency);
+    const metaParts = [];
+    if (b.toppedUp != null) metaParts.push(`充值 ${sym}${b.toppedUp}`);
+    if (b.granted != null) metaParts.push(`赠金 ${sym}${b.granted}`);
+    if (b.observedDate) metaParts.push(`记录日期 ${b.observedDate}`);
+    if (b.todayUsage != null) metaParts.push(`当日消耗 ${sym}${b.todayUsage}`);
+    bodyHtml = `
+      <div class="q-bal-main">${esc(sym + b.total)}</div>
+      ${metaParts.length ? `<div class="q-bal-meta">${metaParts.map(x => `<span>${esc(x)}</span>`).join("")}</div>` : ""}
+      ${item.hint ? `<div class="q-hint">${esc(item.hint)}</div>` : ""}
+    `;
+  } else if (item.kind === "buckets") {
+    const subParts = [];
+    if (item.tier) subParts.push(item.tier);
+    if (item.selectedModel) subParts.push(`当前：${item.selectedModel}`);
+    const sub = subParts.length ? `<div class="q-sub">${esc(subParts.join(" · "))}</div>` : "";
+    const rows = (item.buckets || []).map(b => {
+      const rem = b.remainingPct != null ? b.remainingPct : 0;
+      const cls = rem <= 10 ? "hot" : (rem <= 30 ? "warn" : "ok");
+      const rst = b.resetsAt ? `<span class="q-row-rst">${esc(fmtQuotaReset(b.resetsAt))}</span>` : "";
+      return `
+        <div>
+          <div class="q-row-top"><span class="q-row-lbl">${esc(b.label)}</span><span class="q-row-val">剩余 ${esc(rem)}%${rst}</span></div>
+          <div class="q-bar"><div class="q-bar-fill ${cls}" style="width:${Math.max(0, Math.min(100, rem))}%"></div></div>
+        </div>
+      `;
+    }).join("");
+    bodyHtml = `${sub}<div class="q-rows">${rows}</div>${item.hint ? `<div class="q-hint">${esc(item.hint)}</div>` : ""}`;
+  }
+
+  const probeNoteHtml = item.driver === "claude"
+    ? `<div class="q-probe-note">点「🔍 探测」会在后台用 Haiku 跑一次极短问答来读取额度，消耗少量 Claude 额度（实测约 640 token；不留探测会话、60 秒冷却，打开小窗和点整体刷新不会触发）${item.probeAllowed ? "" : "；当前未启用，需先在「⚙ 开关设置」打开"}。</div>`
+    : "";
+  const staleHtml = item.ok && item.stale && item.reason ? `<div class="q-stale">⚠ ${esc(item.reason)}</div>` : "";
+  const probeMsgHtml = (item.driver === "claude" && claudeProbeNotice && claudeProbeNotice.text)
+    ? `<div class="q-probe-msg ${esc(claudeProbeNotice.kind || "")}">${esc(claudeProbeNotice.text)}${claudeProbeNotice.hint ? `<div class="q-hint">${esc(claudeProbeNotice.hint)}</div>` : ""}</div>`
+    : "";
+  const tsText = item.updatedAt ? `更新时间：${fmtQuotaTs(item.updatedAt)}` : "更新时间：—";
+  return `
+    <div class="q-card" data-q-driver="${esc(item.driver)}" style="--c:${esc(color)}">
+      <div class="q-hd">
+        <span class="q-dot"></span>
+        <span class="q-name">${esc(item.memberName || item.memberId)}</span>
+        <span class="q-drv">${esc(item.driver)}</span>
+        ${badgesHtml}
+      </div>
+      ${probeNoteHtml}
+      ${bodyHtml}
+      ${staleHtml}
+      ${probeMsgHtml}
+      <div class="q-ft"><span>来源：${esc(item.sourceLabel || "—")}</span><span>${esc(tsText)}</span></div>
+    </div>
+  `;
+}
+
+function renderQuotaCards() {
+  const enabledItems = (quotaItemsCache || []).filter(x => x.enabled);
+  if (!enabledItems.length) {
+    $("#q-body").innerHTML = `<div class="q-empty">当前未开启任何成员的额度显示，点右上角「⚙ 开关设置」按需开启。</div>`;
+  } else {
+    $("#q-body").innerHTML = enabledItems.map(renderQuotaCard).join("");
+  }
+}
+
+let quotaBusy = false;
+async function loadQuotaPanel(force = false) {
+  if (quotaBusy) return;
+  quotaBusy = true;
+  const btn = $("#q-refresh");
+  btn.disabled = true;
+  btn.textContent = "刷新中…";
+  try {
+    const res = await j(force ? "/api/quota-panel?force=1" : "/api/quota-panel");
+    quotaItemsCache = Array.isArray(res.items) ? res.items : [];
+    renderQuotaCards();
+    const d = new Date(res.checkedAt || Date.now());
+    const z = n => String(n).padStart(2, "0");
+    $("#q-foot").textContent = `上次检查：${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())}（按需刷新，关闭后不轮询）`;
+  } catch (e) {
+    $("#q-body").innerHTML = `<div class="q-fail"><b>暂时查不到</b>：${esc(e.message)}</div>`;
+  } finally {
+    quotaBusy = false;
+    btn.disabled = false;
+    btn.textContent = "↻ 刷新";
+  }
+}
+
+async function triggerClaudeQuotaProbe() {
+  if (claudeProbing) return;
+  claudeProbing = true;
+  claudeProbeNotice = { kind: "info", text: "正在后台执行一次最小 Claude Haiku 探测（最长 60 秒）…" };
+  renderQuotaCards();
+  try {
+    const resp = await fetch("/api/quota-claude-probe", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{}",
+    });
+    const res = await resp.json().catch(() => ({}));
+    if (res.item && typeof res.item === "object") {
+      const idx = quotaItemsCache.findIndex(x => x.driver === "claude");
+      if (idx >= 0) quotaItemsCache[idx] = res.item;
+    }
+    if (res.ok) {
+      const tok = res.usage && Number.isFinite(res.usage.totalTokens) ? `（约 ${res.usage.totalTokens} tokens）` : "";
+      claudeProbeNotice = { kind: "ok", text: `探测成功，已更新 Claude 额度${tok}` };
+    } else {
+      claudeProbeNotice = {
+        kind: "warn",
+        text: res.reason || res.error || `探测未返回额度（HTTP ${resp.status}）`,
+        hint: res.hint || "",
+      };
+    }
+  } catch (e) {
+    claudeProbeNotice = { kind: "warn", text: `探测请求失败：${e.message || e}` };
+  } finally {
+    claudeProbing = false;
+    renderQuotaCards();
+  }
+}
+
+function openQuotaModal() {
+  const dlg = $("#quota-modal");
+  claudeProbeNotice = null;
+  if (!dlg.open) dlg.showModal();
+  loadQuotaPanel(false);
+}
+
+let qsClaudeSnippet = "";
+let qsClaudeProbeWasOn = false;
+const CLAUDE_PROBE_CONFIRM_TEXT = [
+  "开启后，在额度小窗点击「🔍 探测」时，会在后台用 Haiku 跑一次极短的无头问答来读取 5 小时 / 周额度：",
+  "",
+  "1. 每次消耗少量 Claude 额度（实测约 640 token；禁工具、不保存探测会话，60 秒冷却，绝不会在打开小窗、点整体刷新或后台定时触发）。",
+  "2. 需要探测是因为 Claude Code 不会在本地保存额度，且 Claude 桌面应用的 Code 标签页不会调用 statusLine。",
+  "3. 如果你在终端使用 claude，可改用零消耗的 statusLine 配置（需手动写入 ~/.claude/settings.json，本插件不会自动修改该文件）。",
+  "",
+  "确认开启「允许探测 Claude 额度」并保存吗？",
+].join("\n");
+
+function syncQsAgyRpcUi() {
+  const agyOn = $("#qs-agy").checked;
+  $("#qs-agy-rpc").disabled = !agyOn;
+  $("#qs-agy-rpc-wrap").classList.toggle("disabled", !agyOn);
+}
+function syncQsClaudeProbeUi() {
+  const claudeOn = $("#qs-claude").checked;
+  $("#qs-claude-probe").disabled = !claudeOn;
+  $("#qs-claude-probe-wrap").classList.toggle("disabled", !claudeOn);
+}
+async function openQuotaSettingsModal() {
+  $("#qs-err").textContent = "";
+  const dlg = $("#quota-settings-modal");
+  try {
+    const res = await j("/api/quota-settings");
+    const q = res.quotaPanel || {};
+    $("#qs-codex").checked = q.codex !== false;
+    $("#qs-dsh").checked = Boolean(q.dsh);
+    $("#qs-agy").checked = Boolean(q.agy);
+    $("#qs-agy-rpc").checked = Boolean(q.agyUseRpc);
+    $("#qs-claude").checked = Boolean(q.claude);
+    $("#qs-claude-probe").checked = Boolean(q.claudeProbe);
+    qsClaudeProbeWasOn = Boolean(q.claudeProbe);
+    qsClaudeSnippet = res.claudeStatusLine?.snippet || "";
+    $("#qs-claude-code").textContent = qsClaudeSnippet;
+    syncQsAgyRpcUi();
+    syncQsClaudeProbeUi();
+    if (!dlg.open) dlg.showModal();
+  } catch (e) {
+    await uiAlert(e.message, "读取额度设置失败");
+  }
+}
+
+$("#quota-btn").onclick = () => openQuotaModal();
+$("#q-refresh").onclick = () => loadQuotaPanel(true);
+$("#q-body").onclick = e => {
+  const btn = e.target.closest("button[data-q-claude-probe]");
+  if (!btn || btn.disabled) return;
+  triggerClaudeQuotaProbe();
+};
+$("#q-cfg-btn").onclick = () => openQuotaSettingsModal();
+$("#q-close-x").onclick = () => { if ($("#quota-modal").open) $("#quota-modal").close(); };
+$("#q-close").onclick = () => { if ($("#quota-modal").open) $("#quota-modal").close(); };
+$("#qs-agy").onchange = syncQsAgyRpcUi;
+$("#qs-claude").onchange = syncQsClaudeProbeUi;
+$("#qs-copy-claude").onclick = async () => {
+  if (!qsClaudeSnippet) return;
+  if (await copyText(qsClaudeSnippet)) toast("已复制 Claude statusLine 配置片段");
+};
+$("#qs-close-x").onclick = () => { if ($("#quota-settings-modal").open) $("#quota-settings-modal").close(); };
+$("#qs-cancel").onclick = () => { if ($("#quota-settings-modal").open) $("#quota-settings-modal").close(); };
+$("#qs-save").onclick = async () => {
+  $("#qs-err").textContent = "";
+  const nextClaudeProbe = $("#qs-claude").checked && $("#qs-claude-probe").checked;
+  if (!qsClaudeProbeWasOn && nextClaudeProbe) {
+    const ok = await uiConfirm(CLAUDE_PROBE_CONFIRM_TEXT, "确认开启 Claude 额度探测");
+    if (!ok) return;
+  }
+  try {
+    await j("/api/quota-settings", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        quotaPanel: {
+          codex: $("#qs-codex").checked,
+          dsh: $("#qs-dsh").checked,
+          agy: $("#qs-agy").checked,
+          agyUseRpc: $("#qs-agy-rpc").checked,
+          claude: $("#qs-claude").checked,
+          claudeProbe: $("#qs-claude-probe").checked,
+        },
+      }),
+    });
+    qsClaudeProbeWasOn = Boolean($("#qs-claude-probe").checked);
+    if ($("#quota-settings-modal").open) $("#quota-settings-modal").close();
+    toast("已保存额度显示设置");
+    if ($("#quota-modal").open) loadQuotaPanel(false);
+  } catch (e) {
+    $("#qs-err").textContent = e.message;
+  }
+};
+
+async function archiveRoomWithConfirm(roomName, errTarget = null) {
+  if (!roomName) return;
+  if (!(await uiConfirm(`确定归档房间「${roomName}」吗？\n归档后会关闭自动唤起并从活跃列表移走，随时可在侧栏底部「已归档」恢复。`, "归档房间"))) return;
+  if (errTarget) errTarget.textContent = "";
+  try {
+    await j("/api/room/archive", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ room: roomName }) });
+    toast(`已归档房间「${roomName}」`);
+    if (cur === roomName && !curArchived) {
+      closeAllDrawers();
+      cur = null; curArchived = false; roomPresence = {};
+      await refresh(true);
+    } else {
+      await loadRooms();
+    }
+    loadStatus();
+  } catch (e) {
+    if (errTarget) errTarget.textContent = e.message;
+    else await uiAlert(e.message, "归档失败");
+  }
+}
+$("#c-archive").onclick = () => { if (!cur || curArchived) return; archiveRoomWithConfirm(cur, $("#c-err")); };
+
+$("#unarch-btn").onclick = async () => {
+  if (!cur || !curArchived) return;
+  if (!(await uiConfirm(`确定恢复已归档房间「${cur}」并还原原有唤醒设置吗？`, "恢复房间"))) return;
+  try {
+    const name = cur;
+    await j("/api/room/unarchive", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ room: name }) });
+    toast(`已恢复房间「${name}」`);
+    selectRoom(name, false);
+  } catch (e) { await uiAlert(e.message, "恢复失败"); }
+};
+
+// ---- 文件只读预览抽屉 + 消息内路径 📄/📂 快捷操作 ----
+async function openFilePreview(p) {
+  previewPath = p;
+  closeAllDrawers();
+  $("#drawer-mask").classList.add("open");
+  $("#file-drawer").classList.add("open");
+  $("#f-title").textContent = p.split(/[\\/]/).pop() || "文件预览";
+  $("#f-path").textContent = p;
+  $("#f-err").textContent = "加载中…";
+  $("#f-body").style.display = "none";
+  $("#f-locate").disabled = false;
+  $("#f-open-default").style.display = "none";
+  try {
+    const res = await j("/api/file?path=" + encodeURIComponent(p));
+    $("#f-title").textContent = `${res.name}（${Math.max(1, Math.round(res.size / 1024))} KB）`;
+    $("#f-path").textContent = res.path;
+    previewPath = res.path;
+    $("#f-err").textContent = "";
+    $("#f-body").textContent = res.content;
+    $("#f-body").style.display = "block";
+    $("#f-open-default").style.display = res.canOpenDefault ? "" : "none";
+  } catch (e) {
+    $("#f-err").textContent = e.message;
+    if (e.status === 403 || e.status === 404) $("#f-locate").disabled = true;
+  }
+}
+async function runFileAction(targetPath, action) {
+  if (!targetPath) return;
+  if (IN_SHELL) {
+    const check = await j("/api/open?dryrun=1", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ path: targetPath, action, dryrun: true }),
+    });
+    await fileActionViaShell(action, check.path);
+  } else {
+    await j("/api/open", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ path: targetPath, action }),
+    });
+  }
+}
+$("#log").onclick = async e => {
+  const btn = e.target.closest("button.fpath-btn");
+  if (btn) {
+    e.preventDefault();
+    const p = btn.dataset.path;
+    if (btn.dataset.act === "reveal") {
+      try { await runFileAction(p, "reveal"); toast("已在资源管理器中定位"); }
+      catch (err) { toast(err.message); }
+    } else {
+      openFilePreview(p);
+    }
+    return;
+  }
+  const a = e.target.closest("a.fpath");
+  if (!a) return;
+  e.preventDefault();
+  openFilePreview(a.dataset.path);
+};
+$("#f-locate").onclick = async () => {
+  if (!previewPath) return;
+  try { await runFileAction(previewPath, "reveal"); toast("已在资源管理器中定位"); }
+  catch (e) { $("#f-err").textContent = e.message; }
+};
+$("#f-open-default").onclick = async () => {
+  if (!previewPath) return;
+  try { await runFileAction(previewPath, "open"); toast("已用默认程序打开"); }
+  catch (e) { $("#f-err").textContent = e.message; }
+};
+
+// ---- 服务重启自动刷新（F2.1 #5：按 bootId 判断，有草稿时不自动刷新）----
+let knownBootId = null, reloadPending = false, reloadTimer = null;
+function checkBootId(id) {
+  if (!id) return;
+  const s = String(id);
+  if (knownBootId === null) { knownBootId = s; return; }
+  if (s === knownBootId || reloadPending) return;
+  reloadPending = true;
+  const bar = $("#reload-bar");
+  const hasDraft = () => $("#box").value.trim().length > 0;
+  const showManual = msg => {
+    bar.className = "show";
+    bar.innerHTML = `<span>${esc(msg)}</span><button id="reload-now" type="button">点此刷新</button>`;
+    $("#reload-now").onclick = () => location.reload();
+  };
+  if (hasDraft()) { showManual("房间服务已更新（发言框有未发送草稿，未自动刷新）"); return; }
+  let left = 3;
+  const renderCountdown = () => {
+    bar.className = "show";
+    bar.innerHTML = `<span>房间服务已更新，${left} 秒后刷新页面</span><button id="reload-now" type="button">立即刷新</button>`;
+    $("#reload-now").onclick = () => location.reload();
+  };
+  renderCountdown();
+  reloadTimer = setInterval(() => {
+    if (hasDraft()) {
+      clearInterval(reloadTimer); reloadTimer = null;
+      showManual("房间服务已更新（检测到未发送草稿，已取消自动刷新）");
+      return;
+    }
+    left -= 1;
+    if (left <= 0) { clearInterval(reloadTimer); reloadTimer = null; location.reload(); }
+    else renderCountdown();
+  }, 1000);
+}
+
+// ---- SSE 增量监听（E1）----
+new EventSource("/api/events").onmessage = async e => {
+  if (!e.data || e.data === "hello") return;
+  let ev;
+  try { ev = JSON.parse(e.data); } catch { return; }
+  if (ev.hello) { if (ev.bootId) checkBootId(ev.bootId); return; }
+  try {
+    const curChanged = await loadRooms();
+    loadNotify().catch(() => {});
+    if (ev.membersChanged || ev.presetsChanged) {
+      loadStatus();
+    }
+    if (ev.quotaConfigChanged && $("#quota-modal")?.open) {
+      loadQuotaPanel(false);
+    }
+    if (ev.bootstrap && ev.bootstrap.room === cur && !curArchived) {
+      loadStatus();
+      if ($("#drawer").classList.contains("open")) loadDrawerConfig();
+      if (ev.bootstrap.done && ev.bootstrap.session) {
+        toast(`${memberName(ev.bootstrap.ai || "GPT")}专用会话已就绪：${ev.bootstrap.session.slice(0, 8)}`);
+      }
+    }
+    if (curChanged) {
+      await loadRoom(true);
+    } else if (ev.room && ev.room === cur && !curArchived) {
+      await appendCurrentRoom();
+      loadRooms().catch(() => {});
+    }
+  } catch (err) { $("#err").textContent = err.message; }
+};
+refresh(true);
+setInterval(() => loadNotify().catch(() => {}), 5000);
+setInterval(refreshRelTimes, 60000);
+
+// ---- 运行计时器 + 手动中止（E3）+ 额度 + 按房间开关 ----
+const mmss = s => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+function drawRuns() {
+  if (!statusOk) return;
+  const extra = Math.round((Date.now() - runsAt) / 1000);
+  $("#runs").innerHTML = runs.length ? "运行中：" + runs.map(r => {
+    const s = r.elapsedSec + extra, lim = (r.limitMin || 0) * 60;
+    const cls = lim && s >= lim ? "over" : lim && s >= lim * 0.8 ? "warn" : "";
+    const label = r.label ? `${memberName(r.ai)} ${r.label}` : `${memberName(r.ai)} #${r.n}`;
+    const tip = r.label ? `房间 ${r.room} · ${r.label}` : `房间 ${r.room} #${r.n}`;
+    return `<span class="run ${cls}" title="${esc(tip)}">${esc(label)} · ${mmss(s)}${lim ? " / " + mmss(lim) : ""}<button class="run-x" type="button" data-kill="${esc(r.key)}" data-label="${esc(label)}" title="中止该任务">×</button></span>`;
+  }).join(" ") : "运行中：无";
+}
+$("#runs").onclick = async e => {
+  const btn = e.target.closest(".run-x");
+  if (!btn) return;
+  const key = btn.dataset.kill, label = btn.dataset.label || key;
+  if (!(await uiConfirm(`确定中止正在运行的 ${label} 吗？`, "中止任务"))) return;
+  try {
+    await j("/api/run/kill", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ key }) });
+    toast(`已中止 ${label}`);
+    loadStatus();
+    loadNotify().catch(() => {});
+  } catch (err) { $("#err").textContent = err.message; }
+};
+function drawQuota(qs) {
+  const g = qs.codex || qs.GPT; const el = $("#quota");
+  if (!g?.q) { el.textContent = ""; el.classList.remove("clickable"); el.title = ""; return; }
+  const pct = w => w ? w.used + "%" : "?";
+  const d = g.d && g.d.h5 != null ? `　上一帖 #${g.n} +${g.d.h5}%` : "";
+  const hot = (g.q.h5?.used ?? 0) >= 70 || (g.q.wk?.used ?? 0) >= 85;
+  el.style.color = hot ? "#d9822b" : "";
+  el.textContent = `${memberName(g.ai || "GPT")}额度：五小时 ${pct(g.q.h5)} · 周 ${pct(g.q.wk)}${d}`;
+  el.classList.add("clickable");
+  el.title = "点击打开额度小窗";
+}
+$("#quota").onclick = () => { if ($("#quota").textContent.trim()) openQuotaModal(); };
+let statusFailCount = 0, setupDismissed = false;
+$("#setup-dismiss").onclick = () => { setupDismissed = true; $("#setup-bar").classList.remove("show"); };
+$("#setup-go").onclick = () => {
+  if (cur && !curArchived) openDrawer(null);
+  else openMembersModal();
+};
+async function loadStatus() {
+  try {
+    const reqRoom = (cur && !curArchived) ? cur : null;
+    const url = reqRoom ? "/api/status?room=" + encodeURIComponent(reqRoom) : "/api/status";
+    const st = await j(url);
+    statusFailCount = 0;
+    if (st.bootId) checkBootId(st.bootId);
+    if (st.user || st.members) applyMembersData(st.user, st.members);
+    if (st.modelRules) applyModelRules(st.modelRules);
+    if (st.driverEfforts && typeof st.driverEfforts === "object") driverEffortsMap = st.driverEfforts;
+    if (st.codexCache) applyCodexCache(st.codexCache);
+    if (st.modelPresets) applyModelPresets(st.modelPresets);
+    $("#setup-bar").classList.toggle("show", Boolean(st.needsSetup) && !setupDismissed);
+    isPausedState = !!st.paused;
+    syncPauseUI();
+    runs = st.runs || []; runsAt = Date.now(); statusOk = true;
+    roomModes = st.modes || {};
+    postToShell({ type: "ready", bootId: st.bootId || null });
+    syncStatusToShell();
+    if (reqRoom === ((cur && !curArchived) ? cur : null)) {
+      roomPresence = st.presence || {};
+    }
+    drawQuota(st.quota || {});
+    syncRoomModesUI();
+  } catch {
+    runs = []; statusOk = false; $("#runs").textContent = "运行中：（服务还没更新，重启房间服务后显示）"; $("#cw").disabled = true;
+    statusFailCount += 1;
+    if (statusFailCount >= 2) postToShell({ type: "server-down" });
+    return;
+  }
+  drawRuns();
+}
+$("#cw").onchange = async e => {
+  if (!cur || curArchived) return;
+  const targetRoom = cur, want = e.target.checked;
+  cwBusy = true;
+  try {
+    const res = await j("/api/claude-watch", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ room: targetRoom, enabled: want }) });
+    if (!roomModes[targetRoom]) roomModes[targetRoom] = {};
+    roomModes[targetRoom].Claude = res.mode;
+    const cn = memberName("Claude");
+    toast(want ? `本房间已开：@${cn} 自动送达（wait）` : `本房间已关：@${cn} 改为手动（off）`);
+  } catch (err) {
+    e.target.checked = !want; $("#err").textContent = err.message;
+  } finally {
+    cwBusy = false;
+    syncRoomModesUI();
+  }
+};
+loadStatus(); setInterval(loadStatus, 5000); setInterval(drawRuns, 1000);
+</script>
+</body>
+</html>

@@ -1,0 +1,45 @@
+{
+  "chainCap": false,
+  "user": {
+    "id": "我",
+    "name": "我",
+    "color": "#3f6fb5"
+  },
+  "members": [
+    { "id": "Claude", "name": "Claude", "color": "#c0673b", "driver": "claude" },
+    { "id": "GPT",    "name": "GPT",    "color": "#7b5bb5", "driver": "codex" },
+    { "id": "Gemini", "name": "Gemini", "color": "#3a9fb5", "driver": "agy" },
+    { "id": "DSH",    "name": "DSH",    "color": "#2f8a6b", "driver": "dsh" }
+  ],
+  "modelPresets": {
+    "codex": [
+      "gpt-6.2-sol",
+      "gpt-6.1-sol"
+    ],
+    "claude": [
+      "claude-opus-5-5",
+      "claude-sonnet-5-5",
+      "claude-haiku-5-5",
+      "claude-fable-5-2"
+    ],
+    "agy": [
+      "gemini-4-neon-xhigh",
+      "gemini-4-neon-high",
+      "gemini-4-neon-medium",
+      "gemini-4-carbon-high",
+      "gemini-4-carbon-medium",
+      "gemini-4-hydrogen-xhigh",
+      "gemini-4-hydrogen-high"
+    ],
+    "dsh": []
+  },
+  "quotaPanel": {
+    "codex": true,
+    "dsh": false,
+    "agy": false,
+    "agyUseRpc": false,
+    "claude": false,
+    "claudeProbe": false
+  },
+  "rooms": {}
+}

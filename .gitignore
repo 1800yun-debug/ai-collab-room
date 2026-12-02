@@ -1,0 +1,11 @@
+# 个人数据：房间记录、配置、日志、运行状态，不要提交
+room/rooms/
+room/notify.json
+room/notify-logs/
+room/state/
+room/drafts/
+room/*.pid
+panel/panel.json
+panel/.storage/
+*.bak
+*.tmp

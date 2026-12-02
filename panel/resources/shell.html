@@ -1,0 +1,145 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>协作房间</title>
+<link rel="icon" href="/icons/app.png">
+<link rel="stylesheet" href="/shell.css">
+</head>
+<body>
+<iframe id="room-frame" allow="clipboard-write; clipboard-read" title="协作房间"></iframe>
+
+<div id="overlay" class="overlay show">
+  <div class="card">
+    <h2 id="ov-title">正在连接房间服务…</h2>
+    <p id="ov-desc">正在检查本地房间服务状态。</p>
+    <div id="ov-actions" class="actions" style="display:none">
+      <button id="ov-restart" class="btn-pri" type="button">重新启动</button>
+    </div>
+  </div>
+</div>
+
+<dialog id="settings-modal" class="settings-dlg" aria-label="面板设置">
+  <div class="dlg-hd">
+    <h3>⚙ 面板设置</h3>
+    <div class="dlg-tabs" role="tablist">
+      <button type="button" class="dlg-tab active" data-tab="general" role="tab" aria-selected="true">常规设置</button>
+      <button type="button" class="dlg-tab" data-tab="members" role="tab" aria-selected="false">👥 成员与称呼</button>
+      <button type="button" class="dlg-tab" data-tab="models" role="tab" aria-selected="false">模型列表</button>
+      <button type="button" class="dlg-tab" data-tab="quota" role="tab" aria-selected="false">📊 额度</button>
+    </div>
+    <button id="s-close-top" class="btn-sub" type="button">关闭</button>
+  </div>
+  <div class="dlg-bd" id="tab-general">
+    <div class="s-row">
+      <label class="s-lbl" for="s-close-action">关闭窗口（点 ×）时</label>
+      <select id="s-close-action">
+        <option value="tray">缩小到系统托盘</option>
+        <option value="exit">直接退出</option>
+      </select>
+    </div>
+    <div class="s-row">
+      <label class="s-lbl" for="s-theme">界面主题</label>
+      <select id="s-theme">
+        <option value="auto">跟随系统</option>
+        <option value="light">浅色</option>
+        <option value="dark">深色</option>
+      </select>
+    </div>
+    <label class="s-chk"><input type="checkbox" id="s-auto-start"> <span>开机自动启动<small>写入当前用户启动项（HKCU\...\Run），关闭时移除</small></span></label>
+    <label class="s-chk"><input type="checkbox" id="s-start-min"> <span>启动时最小化到托盘<small>打开面板后不弹出窗口，直接驻留右下角</small></span></label>
+    <label class="s-chk"><input type="checkbox" id="s-notify"> <span>有人 @我 时弹系统通知<small>点击通知打开窗口并跳到对应房间</small></span></label>
+    <label class="s-chk"><input type="checkbox" id="s-bounds"> <span>记住窗口大小和位置<small>下次打开恢复上次的窗口位置与尺寸</small></span></label>
+    <div id="s-msg" class="s-msg"></div>
+    <div class="s-about" aria-label="关于">
+      <div class="s-about-title">协作房间 v1.1.0 · 作者 Mr.yuinn</div>
+      <div class="s-about-credits">
+        <div>大小姐（Claude）</div>
+        <div>猫猫（Gemini）</div>
+        <div>龙娘（GPT）</div>
+      </div>
+      <div class="s-about-legal">GPL-3.0 · 第三方组件：Neutralino（MIT）</div>
+    </div>
+  </div>
+  <div class="dlg-bd" id="tab-members" style="display:none">
+    <div class="m-sec">
+      <div class="m-sec-t">我的称呼（id 固定用于房间记录，称呼可随时改）</div>
+      <div class="m-row">
+        <span class="m-id" id="sm-u-id">我</span>
+        <input type="text" id="sm-u-name" placeholder="你的显示称呼">
+        <input type="color" id="sm-u-color" title="代表色">
+      </div>
+    </div>
+    <div class="m-sec">
+      <div class="m-sec-t">AI 成员（隐藏后历史消息仍正常显示；none 走桌面等待）</div>
+      <div id="sm-list"></div>
+    </div>
+    <div class="m-sec">
+      <div class="m-sec-t">＋ 新增成员（id 仅限 ASCII 字母/数字/横线）</div>
+      <div class="m-row">
+        <input type="text" id="sm-new-id" placeholder="id（如 Kimi）" style="max-width:104px">
+        <input type="text" id="sm-new-name" placeholder="称呼">
+        <input type="color" id="sm-new-color" value="#c87d2e" title="代表色">
+        <select id="sm-new-driver">
+          <option value="none" selected>none（桌面等待）</option>
+          <option value="claude">claude</option>
+          <option value="codex">codex</option>
+          <option value="agy">agy</option>
+          <option value="dsh">dsh</option>
+        </select>
+        <button id="sm-add-btn" class="btn-sub" type="button">添加</button>
+      </div>
+    </div>
+    <div id="sm-msg" class="s-msg"></div>
+  </div>
+  <div class="dlg-bd" id="tab-models" style="display:none">
+    <div class="p-note">按驱动维护卡片下拉里的预设模型（写入 notify.json 顶层 modelPresets）。删除预设不影响已在用它的房间卡片（会自动保留为“自定义”）。</div>
+    <div id="sp-list"></div>
+    <div id="sp-msg" class="s-msg"></div>
+  </div>
+  <div class="dlg-bd" id="tab-quota" style="display:none">
+    <div class="p-note">按需开启要在「📊 额度」小窗展示的成员（仅打开或点刷新时查询，关闭后不轮询；分发版默认只开 Codex）。</div>
+    <label class="s-chk"><input type="checkbox" id="sq-codex"> <span>Codex 额度<small>只读 ~/.codex/sessions 本地会话记录（5 小时 / 周额度，无网络请求）</small></span></label>
+    <label class="s-chk"><input type="checkbox" id="sq-dsh"> <span>DSH 余额<small>有环境变量 DEEPSEEK_API_KEY 时查 DeepSeek 官方 /user/balance（密钥不出本机）；未配置时只读 ~/.dsh/.dshw-usage.json 兜底</small></span></label>
+    <label class="s-chk"><input type="checkbox" id="sq-agy"> <span>Antigravity（agy）额度<small>默认只读 agy-pet 本地实时快照（pet_live.json，零令牌）</small></span></label>
+    <label class="s-chk s-chk-sub" id="sq-agy-rpc-wrap"><input type="checkbox" id="sq-agy-rpc"> <span>无快照时允许直连 Antigravity 本地服务（非官方接口）<small class="s-warn">⚠ 非官方接口：读取本机 daemon 临时令牌调用内部只读接口，可能随版本失效；默认关闭</small></span></label>
+    <label class="s-chk"><input type="checkbox" id="sq-claude"> <span>Claude Code 额度<small>只读 room\state\claude-quota.json（桌面端 Code 标签页不触发 statusLine，可开启下方手动探测；终端 CLI 仍可配 statusLine 顺带记录）</small></span></label>
+    <label class="s-chk s-chk-sub" id="sq-claude-probe-wrap"><input type="checkbox" id="sq-claude-probe"> <span>允许探测 Claude 额度（每次会消耗少量额度）
+      <small>① 探测做法与消耗：点「🔍 探测」后在后台用 Haiku 跑一次极短无头问答来读取额度，每次消耗少量 Claude 额度（实测约 640 token；禁工具、不留探测会话、60 秒冷却、不做后台定时探测），默认关闭。</small>
+      <small>② 为什么需要探测：Claude Code 不会在本地保存额度，且 Claude 桌面应用的 Code 标签页不会调用 statusLine。</small>
+      <small>③ 终端替代方案：在终端使用 claude 时，可改用下方零消耗的 statusLine 配置片段（本插件不会自动修改 ~/.claude/settings.json）。</small>
+    </span></label>
+    <details class="sq-details">
+      <summary>可选：查看终端 CLI statusLine 手动配置片段（桌面端不触发）</summary>
+      <pre id="sq-claude-code" class="sq-code"></pre>
+      <button id="sq-copy-claude" class="btn-sub" type="button">复制配置片段</button>
+    </details>
+    <div id="sq-msg" class="s-msg"></div>
+  </div>
+  <div class="dlg-ft">
+    <button id="sm-save" class="btn-pri" type="button" style="display:none">保存成员与称呼</button>
+    <button id="sp-save" class="btn-pri" type="button" style="display:none">保存模型列表</button>
+    <button id="sq-save" class="btn-pri" type="button" style="display:none">保存额度设置</button>
+    <button id="s-close" class="btn-sub" type="button">完成</button>
+  </div>
+</dialog>
+
+<dialog id="shell-confirm-dlg" class="settings-dlg" style="width:min(460px,90vw)" aria-label="确认操作">
+  <div class="dlg-hd">
+    <h3 id="sc-title">确认</h3>
+  </div>
+  <div class="dlg-bd">
+    <div id="sc-body" style="font-size:13px;line-height:1.6;white-space:pre-wrap"></div>
+  </div>
+  <div class="dlg-ft">
+    <button id="sc-cancel" class="btn-sub" type="button">取消</button>
+    <button id="sc-ok" class="btn-pri" type="button">确认开启并保存</button>
+  </div>
+</dialog>
+
+<script src="/js/neutralino.js" charset="utf-8"></script>
+<script src="/shell.js" charset="utf-8"></script>
+</body>
+</html>
