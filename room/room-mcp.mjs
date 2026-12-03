@@ -382,7 +382,7 @@ export function createMcpRuntime({ selfId, roomWhitelist = null }) {
       const result = {
         protocolVersion,
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: "collab-room", version: "1.1.0" },
+        serverInfo: { name: "collab-room", version: "1.2.0" },
         instructions: "协作房间读写工具。只读需要的那几条，不要通读整个房间；只 @ 需要回应的人；对致谢和收尾只回一两句。",
       };
       return hasId ? { jsonrpc: "2.0", id, result } : null;

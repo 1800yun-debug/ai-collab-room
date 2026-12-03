@@ -439,14 +439,28 @@ async function collectDsh({ force, env, now, overrides }) {
 }
 
 // ---- 3. Antigravity（首版方案 A：只读 agy-pet 的 pet_live.json；可选方案 B：本地服务直连，默认关）----
-const AGY_FIVE_H_RE = /(?<!\d)5\s*h(?:ours?|rs?)?(?![a-z])|five[-_ ]?hours?|PT5H|5\s*小时/i;
-const AGY_WEEK_RE = /week|(?<!\d)7\s*d(?:ays?)?(?![a-z])|seven[-_ ]?days?|P7D|P1W|周|7\s*天/i;
+const AGY_FIVE_H_RE = /(?<!\d)5[\s-]*h(?:ours?|rs?)?(?![a-z])|five[-_ ]?hours?|PT5H|\b18000s\b|5\s*小时/i;
+const AGY_WEEK_RE = /week|(?<!\d)7[\s-]*d(?:ays?)?(?![a-z])|seven[-_ ]?days?|P7D|P1W|\b604800s\b|周|7\s*天/i;
+const AGY_COUNTDOWN_RE = /(?:refresh|reset)s?\s+in\s+[^.,;!?]+/gi;
 
-function classifyAgyWindow(...texts) {
-  const joined = texts.filter(Boolean).join(" ");
-  if (AGY_FIVE_H_RE.test(joined)) return "5h";
-  if (AGY_WEEK_RE.test(joined)) return "week";
+function matchAgyWindow(text) {
+  const s = String(text || "").trim();
+  if (!s) return "";
+  if (AGY_WEEK_RE.test(s)) return "week";
+  if (AGY_FIVE_H_RE.test(s)) return "5h";
   return "";
+}
+
+function classifyAgyWindow(b) {
+  if (!b || typeof b !== "object") return "";
+  // 按结构化优先级逐级匹配：window -> id/bucketId -> name -> description（剥离倒计时文本），
+  // 避免周额度 description 中的 "refresh in 5 days, 5 hours" 误命中 5h。
+  for (const field of [b.window, b.id, b.bucketId, b.name]) {
+    const hit = matchAgyWindow(field);
+    if (hit) return hit;
+  }
+  const desc = String(b.description || "").replace(AGY_COUNTDOWN_RE, " ");
+  return matchAgyWindow(desc);
 }
 
 function shortGroupName(group) {
@@ -467,7 +481,7 @@ function normalizeAgyBuckets(rawBuckets) {
     if (typeof b.remainingPct === "number") rem = clampPct(b.remainingPct);
     else if (typeof b.remainingFraction === "number") rem = clampPct(b.remainingFraction * 100);
     if (rem == null) continue;
-    const win = classifyAgyWindow(String(b.window || ""), String(b.id || ""), String(b.name || ""), String(b.description || ""));
+    const win = classifyAgyWindow(b);
     const grp = shortGroupName(b.group || "");
     const winLabel = win === "5h" ? "5 小时" : (win === "week" ? "周额度" : (String(b.name || b.id || "额度").slice(0, 24)));
     out.push({

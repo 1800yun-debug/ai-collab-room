@@ -67,6 +67,10 @@ export function buildOnboarding({ room, ai, kind, cfg, roomData, modeOverride })
 
   const userAt = user.name !== user.id ? `@${user.id}（${user.name}）` : `@${user.id}`;
   const nameNote = mem.name !== ai ? `称呼是「${mem.name}」，` : "";
+  const permLabelMap = { readonly: "只读（仅读文件与发帖，不可改项目文件）", standard: "标准（可读写工作目录与额外可写目录，受 CLI 安全范围约束）", full: "全开（无沙箱限制，仍须严格遵守授权口径）" };
+  const permLine = (mode === "headless" && tg.permission && permLabelMap[tg.permission])
+    ? `   - 后台权限：${permLabelMap[tg.permission]}；如遇操作被权限拦截，请勿静默失败，在房间说明所需权限。`
+    : "";
   const lines = [
     `1. 身份：你在房间「${room}」里的${nameNote}命令行署名固定用 --from=${ai}（只写自己的 id）。`,
     `2. 必读（按顺序）：`,
@@ -74,6 +78,7 @@ export function buildOnboarding({ room, ai, kind, cfg, roomData, modeOverride })
     `3. 工作目录与授权口径：`,
     `   - 工作目录：${cwd}`,
     `   - 授权口径：${autonomy}`,
+    ...(permLine ? [permLine] : []),
     `   - 致谢/收尾：${user.name}的致谢、问候或收尾消息，在房间里简短回一两句即可，不用重读文档。`,
     `4. 读写命令（先读最近 10 条，不要通读整个房间）：`,
     `   - 读：& "${nodeExe}" "${ROOM_CLI}" read "${room}" --since=${since}`,

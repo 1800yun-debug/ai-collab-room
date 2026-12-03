@@ -7,7 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { ROOT, listRooms, listArchived, readRoom, post, createRoom, archiveRoom, unarchiveRoom } from "./room.mjs";
 import { initNotify, scan, recentEvents, runStatus, quotaStatus, markSeen, killRun, bootstrapAgent } from "./notify.mjs";
-import { ensureConfigInitialized, hasAnyConfiguredMember, loadCfg, isPaused, setPaused, roomModesSummary, readRoomPresence, getRoomConfigView, validateAndSaveRoomConfig, markRoomArchived, markRoomUnarchived, getUser, getAllMembers, getMember, saveMembersConfig, getModelPresets, saveModelPresets, getQuotaPanelConfig, saveQuotaPanelConfig, readCodexModelsCache, DRIVER_MODEL_RULES, DRIVER_EFFORTS, BOOTSTRAP_DRIVERS, ROOM_DIR } from "./config.mjs";
+import { ensureConfigInitialized, hasAnyConfiguredMember, loadCfg, isPaused, setPaused, roomModesSummary, readRoomPresence, getRoomConfigView, validateAndSaveRoomConfig, markRoomArchived, markRoomUnarchived, getUser, getAllMembers, getMember, saveMembersConfig, getModelPresets, saveModelPresets, getQuotaPanelConfig, saveQuotaPanelConfig, readCodexModelsCache, DRIVER_MODEL_RULES, DRIVER_EFFORTS, DRIVER_PERMISSIONS, BOOTSTRAP_DRIVERS, ROOM_DIR } from "./config.mjs";
 import { queryQuotaPanel, probeClaudeQuota, buildClaudeStatusLineSnippet } from "./quota-panel.mjs";
 import { buildOnboarding } from "./onboarding.mjs";
 import { readPreviewFile, locateInExplorer, openWithDefaultApp } from "./files.mjs";
@@ -92,6 +92,7 @@ http.createServer(async (req, res) => {
         modelPresets: getModelPresets(c),
         modelRules: DRIVER_MODEL_RULES,
         driverEfforts: DRIVER_EFFORTS,
+        driverPermissions: DRIVER_PERMISSIONS,
         codexCache: readCodexModelsCache(c),
         quotaPanel: getQuotaPanelConfig(c),
         runs: runStatus(),

@@ -45,6 +45,36 @@ export const DRIVER_EFFORTS = Object.freeze({
 export const BOOTSTRAP_DRIVERS = new Set(["codex", "claude", "agy"]);
 export const PRESET_DRIVERS = Object.freeze(["codex", "claude", "agy", "dsh"]);
 export const QUOTA_DRIVERS = Object.freeze(["codex", "dsh", "agy", "claude"]);
+// F8：后台唤起统一权限档位（经本机 CLI 实测核定；dsh/none 不设档位）
+export const PERMISSION_LEVELS = Object.freeze(["readonly", "standard", "full"]);
+export const PERMISSION_SET = new Set(PERMISSION_LEVELS);
+export const DRIVER_PERMISSIONS = Object.freeze({
+  codex:  Object.freeze(["readonly", "standard", "full"]),
+  claude: Object.freeze(["readonly", "standard", "full"]),
+  // agy 1.5.21 实测：--mode plan 在无头模式下会超时阻塞无法发帖，仅支持 standard / full
+  agy:    Object.freeze(["standard", "full"]),
+});
+export function getDriverPermissions(driver) {
+  return DRIVER_PERMISSIONS[driver] || null;
+}
+export const EXTRA_CMD_RE = /^[A-Za-z0-9._+-]+(?:\s+[A-Za-z0-9._:/+-]+)?$/;
+export function isValidExtraCommand(s) {
+  return typeof s === "string" && s.length >= 1 && s.length <= 60 && !/['"\r\n]/.test(s) && EXTRA_CMD_RE.test(s);
+}
+export function cleanExtraCommands(raw) {
+  const list = Array.isArray(raw)
+    ? raw
+    : (typeof raw === "string" ? raw.split(/[\r\n,，]+/) : []);
+  const out = [];
+  const seen = new Set();
+  for (const item of list) {
+    const s = String(item ?? "").trim().replace(/\s+/g, " ");
+    if (!s || seen.has(s)) continue;
+    seen.add(s);
+    out.push(s);
+  }
+  return out;
+}
 export const DEFAULT_QUOTA_PANEL = Object.freeze({
   codex: true,
   dsh: false,
@@ -221,7 +251,8 @@ export function checkCodexEffortSoft(model, effort, codexCache) {
 
 // 这些字段只认房间级配置，合并时绝不从顶层继承（fail-closed 防串线）
 export const ROOM_ONLY_KEYS = new Set([
-  "session", "enabled", "mode", "cwd", "writableRoots", "addDirs", "extra", "note"
+  "session", "enabled", "mode", "cwd", "writableRoots", "addDirs", "extra", "note",
+  "permission", "networkAccess", "extraCommands"
 ]);
 
 const FORBIDDEN_RE = /['"\r\n]/;
@@ -633,6 +664,26 @@ export function setPaused(paused) {
   return raw.paused;
 }
 
+// F8：解析某房间某成员的生效权限档位，兼容旧配置无感迁移：
+// - 房间级 permission 优先；其次兼容顶层 permission；
+// - 未显式配置时：agy 若启用了 skipPermissions: true 则迁移为 full，其余（codex/claude/新 agy）默认 standard；
+// - dsh / none 不适用，返回 ""。
+export function resolveAgentPermission(c, ai, room) {
+  const mem = getMember(c, ai);
+  const driver = mem?.driver || "none";
+  const allowed = getDriverPermissions(driver);
+  if (!allowed) return "";
+  const a = c?.rooms?.[room]?.[ai];
+  const top = c?.[ai];
+  if (typeof a?.permission === "string" && allowed.includes(a.permission)) return a.permission;
+  if (typeof top?.permission === "string" && allowed.includes(top.permission)) return top.permission;
+  if (driver === "agy") {
+    const skip = a?.skipPermissions !== undefined ? Boolean(a.skipPermissions) : Boolean(top?.skipPermissions);
+    if (skip) return "full";
+  }
+  return "standard";
+}
+
 // 合并某房间某 AI 的生效配置：顶层只继承技术默认值，房间级目录兜底，绝不继承顶层会话/开关/目录
 export function target(c, ai, room) {
   const top = c?.[ai];
@@ -647,17 +698,25 @@ export function target(c, ai, room) {
   const mode = resolveMode(roomCfg, ai);
   const mem = getMember(c, ai);
   const driver = mem?.driver || "none";
+  const permission = resolveAgentPermission(c, ai, room);
   const merged = {
     ...base,
     ...(aiCfg && typeof aiCfg === "object" ? aiCfg : {}),
     mode,
     driver,
+    ...(permission ? { permission } : {}),
   };
+  if (driver === "codex") {
+    merged.networkAccess = aiCfg?.networkAccess === true;
+  }
+  if (driver === "claude") {
+    merged.extraCommands = cleanExtraCommands(aiCfg?.extraCommands);
+  }
   if (!aiCfg?.cwd && roomCfg?.cwd) merged.cwd = roomCfg.cwd;
   if (driver === "codex" && aiCfg?.writableRoots === undefined && Array.isArray(roomCfg?.extraDirs)) {
     merged.writableRoots = roomCfg.extraDirs;
   }
-  if (driver === "agy" && aiCfg?.addDirs === undefined && Array.isArray(roomCfg?.extraDirs)) {
+  if ((driver === "agy" || driver === "claude") && aiCfg?.addDirs === undefined && Array.isArray(roomCfg?.extraDirs)) {
     merged.addDirs = roomCfg.extraDirs;
   }
   return merged;
@@ -813,11 +872,18 @@ export function getRoomConfigView(c, room, activeRoomNames) {
     const mode = resolveMode(rc, ai);
     const tg = target(c, ai, room);
     const hasEffort = Boolean(getDriverEfforts(mem.driver));
+    const hasPerm = Boolean(getDriverPermissions(mem.driver));
+    const writableDirs = mem.driver === "codex"
+      ? cleanStrList(a.writableRoots)
+      : ((mem.driver === "agy" || mem.driver === "claude") ? cleanStrList(a.addDirs) : []);
     agents[ai] = {
       mode,
       session: typeof a.session === "string" ? a.session : "",
       model: typeof a.model === "string" ? a.model : "",
       ...(hasEffort ? { reasoningEffort: typeof a.reasoningEffort === "string" ? a.reasoningEffort : "" } : {}),
+      ...(hasPerm ? { permission: resolveAgentPermission(c, ai, room), writableDirs } : {}),
+      ...(mem.driver === "codex" ? { networkAccess: a.networkAccess === true } : {}),
+      ...(mem.driver === "claude" ? { extraCommands: cleanExtraCommands(a.extraCommands) } : {}),
     };
     resolved[ai] = {
       mode,
@@ -826,6 +892,10 @@ export function getRoomConfigView(c, room, activeRoomNames) {
       cwd: tg.cwd || DEFAULT_ROOM_DIR,
       model: typeof tg.model === "string" ? tg.model : "",
       ...(hasEffort ? { reasoningEffort: typeof tg.reasoningEffort === "string" ? tg.reasoningEffort : "" } : {}),
+      ...(hasPerm ? { permission: tg.permission || "standard" } : {}),
+      ...(mem.driver === "codex" ? { networkAccess: Boolean(tg.networkAccess), writableRoots: cleanStrList(tg.writableRoots) } : {}),
+      ...(mem.driver === "agy" ? { addDirs: cleanStrList(tg.addDirs) } : {}),
+      ...(mem.driver === "claude" ? { addDirs: cleanStrList(tg.addDirs), extraCommands: cleanExtraCommands(tg.extraCommands) } : {}),
     };
     if (agents[ai].session) sessionByAi[ai] = agents[ai].session;
   }
@@ -844,6 +914,7 @@ export function getRoomConfigView(c, room, activeRoomNames) {
     modelPresets: getModelPresets(c),
     modelRules: DRIVER_MODEL_RULES,
     driverEfforts: DRIVER_EFFORTS,
+    driverPermissions: DRIVER_PERMISSIONS,
     codexCache: readCodexModelsCache(c),
     bootstrapDrivers: [...BOOTSTRAP_DRIVERS],
     globalChainCap: c?.chainCap === false ? false : (typeof c?.chainCap === "number" ? c.chainCap : false),
@@ -942,7 +1013,45 @@ export function validateAndSaveRoomConfig(room, input, { activeRoomNames, force 
         }
       }
     }
-    agentsClean[ai] = { mode, session, model, reasoningEffort, hasEffort: Boolean(allowedEfforts) };
+    const allowedPerms = getDriverPermissions(mem.driver);
+    let permission = "";
+    let writableDirs = null; // null 表示本次未提交该字段，保留原值
+    let networkAccess = null;
+    let extraCommands = null;
+    if (allowedPerms) {
+      const hasPermIn = Object.prototype.hasOwnProperty.call(a, "permission") && String(a.permission ?? "").trim() !== "";
+      permission = hasPermIn ? String(a.permission).trim() : resolveAgentPermission(raw, ai, room);
+      if (!allowedPerms.includes(permission)) {
+        const extraNote = mem.driver === "agy" && permission === "readonly"
+          ? "（agy CLI 无头模式不支持只读发帖）"
+          : "";
+        throw new Error(`${mem.name} (${ai}) 不支持权限档位「${permission}」${extraNote}，可选：${allowedPerms.join(" / ")}`);
+      }
+      if (Object.prototype.hasOwnProperty.call(a, "writableDirs")) {
+        writableDirs = cleanStrList(a.writableDirs);
+        for (const d of writableDirs) {
+          checkAbsPath(d, `${mem.name} (${ai}) 额外可写目录`, { mustExistDir: true });
+        }
+      }
+      if (mem.driver === "codex" && Object.prototype.hasOwnProperty.call(a, "networkAccess")) {
+        if (typeof a.networkAccess !== "boolean") {
+          throw new Error(`${mem.name} (${ai}) 的联网开关必须是布尔值`);
+        }
+        networkAccess = a.networkAccess;
+      }
+      if (mem.driver === "claude" && Object.prototype.hasOwnProperty.call(a, "extraCommands")) {
+        extraCommands = cleanExtraCommands(a.extraCommands);
+        for (const cmd of extraCommands) {
+          if (!isValidExtraCommand(cmd)) {
+            throw new Error(`${mem.name} (${ai}) 的额外允许命令「${cmd}」格式非法（仅允许命令名及可选安全子命令，禁止引号/通配符/管道分号等字符）`);
+          }
+        }
+      }
+    }
+    agentsClean[ai] = {
+      mode, session, model, reasoningEffort, hasEffort: Boolean(allowedEfforts),
+      driver: mem.driver, hasPerm: Boolean(allowedPerms), permission, writableDirs, networkAccess, extraCommands,
+    };
   }
 
   const conflicts = findSessionConflicts(raw, room, activeRoomNames, sessionByAi);
@@ -971,6 +1080,25 @@ export function validateAndSaveRoomConfig(room, input, { activeRoomNames, force 
     if (clean.hasEffort) {
       if (clean.reasoningEffort) prevAi.reasoningEffort = clean.reasoningEffort;
       else delete prevAi.reasoningEffort;
+    }
+    if (clean.hasPerm) {
+      prevAi.permission = clean.permission;
+      if (clean.driver === "agy" && clean.permission !== "full") {
+        delete prevAi.skipPermissions;
+      }
+      if (clean.writableDirs !== null) {
+        const dirKey = clean.driver === "codex" ? "writableRoots" : "addDirs";
+        if (clean.writableDirs.length) prevAi[dirKey] = clean.writableDirs;
+        else delete prevAi[dirKey];
+      }
+      if (clean.driver === "codex" && clean.networkAccess !== null) {
+        if (clean.networkAccess) prevAi.networkAccess = true;
+        else delete prevAi.networkAccess;
+      }
+      if (clean.driver === "claude" && clean.extraCommands !== null) {
+        if (clean.extraCommands.length) prevAi.extraCommands = clean.extraCommands;
+        else delete prevAi.extraCommands;
+      }
     }
     prevRoom[ai] = prevAi;
   }

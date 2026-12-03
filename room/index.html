@@ -197,6 +197,7 @@ textarea:focus { outline: 1px solid var(--yun); border-color: var(--yun); }
 .onb-list .ok { color: #2f8a6b; font-weight: bold; }
 .onb-list .bad { color: #c0392b; font-weight: bold; }
 .ai-card { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; margin-bottom: 8px; transition: box-shadow .25s, border-color .25s; }
+.ai-card.is-full-perm { border-color: #c0392b; border-left: 3px solid #c0392b; }
 .ai-card.flash { border-color: var(--yun); box-shadow: 0 0 0 2px var(--yun); }
 .ai-card .ai-hd { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; flex-wrap: wrap; }
 .ai-card .ai-hd b { font-size: 13px; min-width: 60px; }
@@ -232,6 +233,17 @@ textarea:focus { outline: 1px solid var(--yun); border-color: var(--yun); }
 .mp-fmt { font-size: 11px; color: var(--muted); margin-top: 3px; }
 .ai-card .ai-hint { font-size: 11px; color: var(--muted); margin-top: 4px; }
 .ai-card .warn { font-size: 11px; color: #b07812; margin-top: 4px; }
+.ai-perm-box { margin-top: 7px; padding-top: 7px; border-top: 1px dashed var(--line); display: flex; flex-direction: column; gap: 5px; }
+.ai-perm-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ai-perm-row select { flex: 1; min-width: 150px; padding: 3px 6px; font-size: 12px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); color: var(--text); }
+.perm-badge-full { font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 4px; background: #c0392b; color: #fff; white-space: nowrap; }
+.ai-perm-chk { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--text); cursor: pointer; }
+.ai-perm-chk input { width: auto; margin: 0; }
+.ai-perm-chk.disabled { opacity: .55; cursor: not-allowed; }
+.ai-perm-dirs { width: 100%; min-height: 46px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); color: var(--text); font: 12px/1.4 Consolas, "Cascadia Mono", monospace; resize: vertical; }
+.ai-perm-dirs:disabled { opacity: .55; cursor: not-allowed; background: var(--surface); color: var(--muted); }
+.ai-perm-note { font-size: 11px; color: var(--muted); line-height: 1.4; }
+.ai-perm-warn { font-size: 11px; color: #c0392b; font-weight: 600; line-height: 1.4; }
 .drawer-ft { padding: 10px 16px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
 .drawer-ft .bar { display: flex; gap: 8px; align-items: center; }
 .drawer-ft .bar .sp { flex: 1; }
@@ -1077,6 +1089,12 @@ let driverEffortsMap = {
 let codexCacheData = { ok: false, defaultModel: "", visibleModels: [], bySlug: {} };
 let codexCacheSig = "";
 let bootstrapDriversSet = new Set(["codex", "claude", "agy"]);
+let driverPermissionsMap = {
+  codex: ["readonly", "standard", "full"],
+  claude: ["readonly", "standard", "full"],
+  agy: ["standard", "full"],
+};
+const FULL_PERM_CONFIRM_MSG = "后台会话可以执行任何命令、修改任何文件，没人在旁边看着。";
 
 function applyCodexCache(cache) {
   if (!cache || typeof cache !== "object") return false;
@@ -1289,6 +1307,55 @@ function syncDrawerCardControls() {
       const bootRunning = Boolean(cur && runs.some(r => r.key === `bootstrap|${ai}|${cur}`));
       bootBtn.disabled = bootRunning;
       bootBtn.textContent = bootRunning ? "新建中…" : "＋ 新建专用会话";
+    }
+    const permSel = card.querySelector('[data-f="permission"]');
+    if (permSel) {
+      const curPerm = permSel.value || "standard";
+      const isFullActive = isHeadless && curPerm === "full";
+      card.classList.toggle("is-full-perm", isFullActive);
+      permSel.disabled = !isHeadless;
+      permSel.title = isHeadless ? "后台唤起时的权限档位" : "仅后台唤起（headless）时生效";
+      const badge = card.querySelector("[data-perm-full-badge]");
+      if (badge) badge.style.display = isFullActive ? "" : "none";
+      const netChk = card.querySelector('[data-f="networkAccess"]');
+      if (netChk) {
+        const netDisabled = !isHeadless || curPerm === "full";
+        netChk.disabled = netDisabled;
+        netChk.closest(".ai-perm-chk")?.classList.toggle("disabled", netDisabled);
+      }
+      const cmdInp = card.querySelector('[data-f="extraCommands"]');
+      if (cmdInp) {
+        cmdInp.disabled = !isHeadless || curPerm !== "standard";
+        cmdInp.title = !isHeadless
+          ? "仅后台唤起（headless）时生效"
+          : (curPerm === "standard" ? "标准档下额外放行的命令名，自动展开为 Bash/PowerShell 白名单" : (curPerm === "readonly" ? "只读档仅放行 node 发帖命令" : "全开档已不拦截命令"));
+      }
+      const dirTa = card.querySelector('[data-f="writableDirs"]');
+      if (dirTa) {
+        dirTa.disabled = !isHeadless;
+        dirTa.title = isHeadless ? "每行一个绝对路径，保存时校验目录存在" : "仅后台唤起（headless）时生效";
+      }
+      const pWarn = card.querySelector("[data-perm-warn]");
+      if (pWarn) {
+        if (isFullActive) {
+          pWarn.style.display = "";
+          pWarn.textContent = "⚠ 全开权限：后台会话可以执行任何命令、修改任何文件，没人在旁边看着。";
+        } else {
+          pWarn.style.display = "none";
+          pWarn.textContent = "";
+        }
+      }
+      const pNote = card.querySelector("[data-perm-dir-note]");
+      if (pNote) {
+        const mapHint = driver === "codex" ? "写入 writableRoots" : (driver === "agy" ? "写入 addDirs" : "对应 --add-dir");
+        if (isHeadless && curPerm === "readonly") {
+          pNote.textContent = `只读档：项目目录与额外可写目录均不可写，仅房间目录可写以保证发帖（已填目录会保留，切回「标准」生效）。`;
+        } else if (isHeadless && curPerm === "full") {
+          pNote.textContent = `全开档已不设写入目录限制（${mapHint}，保留已填项供切回标准档使用）。`;
+        } else {
+          pNote.textContent = `额外可写目录（${mapHint}，一行一个绝对路径，保存时校验目录存在；房间目录始终可写）。`;
+        }
+      }
     }
   });
 }
@@ -1596,16 +1663,21 @@ $("#cfg-btn").onclick = () => openDrawer(null);
 $("#c-cap-inf").onchange = e => { $("#c-cap").disabled = e.target.checked; if (e.target.checked) $("#c-cap").value = ""; };
 
 let savedAgentSessions = {};
+let savedAgentPerms = {};
+let confirmedFullPermSet = new Set();
 
 function renderDrawer(view) {
   if (view.user || view.members) applyMembersData(view.user, view.members);
   if (view.modelRules) applyModelRules(view.modelRules);
   if (view.driverEfforts && typeof view.driverEfforts === "object") driverEffortsMap = view.driverEfforts;
+  if (view.driverPermissions && typeof view.driverPermissions === "object") driverPermissionsMap = view.driverPermissions;
   if (view.codexCache) applyCodexCache(view.codexCache);
   if (Array.isArray(view.bootstrapDrivers)) bootstrapDriversSet = new Set(view.bootstrapDrivers);
   if (view.modelPresets) applyModelPresets(view.modelPresets);
   const c = view.cfg;
   savedAgentSessions = {};
+  savedAgentPerms = {};
+  confirmedFullPermSet = new Set();
   $("#c-cwd").value = c.cwd || "";
   $("#c-extra").value = (c.extraDirs || []).join("\n");
   $("#c-onb").value = (c.onboardingFiles || []).join("\n");
@@ -1658,6 +1730,48 @@ function renderDrawer(view) {
       ? `<div class="ai-gpt-row">${effortHtml}${bootHtml}</div>${driver === "agy" ? `<div class="ai-effort-tip" data-agy-eff-tip style="display:none"></div>` : ""}${driver === "codex" ? `<div class="warn" data-codex-eff-warn style="display:none"></div>` : ""}`
       : "";
 
+    const allowedPerms = Array.isArray(driverPermissionsMap[driver]) ? driverPermissionsMap[driver] : null;
+    let permBoxHtml = "";
+    if (driver === "dsh") {
+      permBoxHtml = `<div class="ai-perm-box"><div class="ai-perm-note">后台权限：权限由 DSH 会话自身设置决定（插件不修改 DSH 权限）。</div></div>`;
+    } else if (allowedPerms) {
+      const curPerm = allowedPerms.includes(a.permission) ? a.permission : (allowedPerms.includes("standard") ? "standard" : allowedPerms[0]);
+      savedAgentPerms[ai] = { mode: effMode, permission: curPerm };
+      const roSupported = allowedPerms.includes("readonly");
+      const permOpts = [
+        `<option value="readonly" ${curPerm === "readonly" ? "selected" : ""} ${roSupported ? "" : "disabled"}>${roSupported ? "只读（仅读文件与发帖）" : "只读（agy 无头模式不支持）"}</option>`,
+        `<option value="standard" ${curPerm === "standard" ? "selected" : ""}>标准（默认）</option>`,
+        `<option value="full" ${curPerm === "full" ? "selected" : ""}>全开（无沙箱、不拦命令）</option>`,
+      ].join("");
+      const agyRoNote = !roSupported && driver === "agy"
+        ? `<div class="ai-perm-note">注：agy CLI 无头模式在 --mode plan 下会阻塞发帖命令，因此仅提供「标准（沙箱内运行）」与「全开」。</div>`
+        : "";
+      const codexNetHtml = driver === "codex"
+        ? `<label class="ai-perm-chk"><input type="checkbox" data-f="networkAccess" ${a.networkAccess ? "checked" : ""}> <span>允许沙箱联网（sandbox_workspace_write.network_access，默认关）</span></label>`
+        : "";
+      const claudeCmdHtml = driver === "claude"
+        ? `<div>
+            <input type="text" data-f="extraCommands" value="${esc((a.extraCommands || []).join(", "))}" placeholder="额外允许的命令（如 git, npm，逗号分隔，自动展开为 Bash/PowerShell 白名单）">
+          </div>`
+        : "";
+      const writableDirsVal = Array.isArray(a.writableDirs) ? a.writableDirs.join("\n") : "";
+      permBoxHtml = `<div class="ai-perm-box">
+        <div class="ai-perm-row">
+          <span class="ai-sub-lbl">权限档位</span>
+          <select data-f="permission" data-prev-perm="${esc(curPerm)}" ${isHeadless ? "" : "disabled"}>${permOpts}</select>
+          <span class="perm-badge-full" data-perm-full-badge style="display:none">⚠ 全开</span>
+        </div>
+        <div class="ai-perm-warn" data-perm-warn style="display:none"></div>
+        ${agyRoNote}
+        ${codexNetHtml}
+        ${claudeCmdHtml}
+        <div>
+          <textarea class="ai-perm-dirs" data-f="writableDirs" rows="2" placeholder="额外可写目录（每行一个绝对路径，留空不额外增加）" ${isHeadless ? "" : "disabled"}>${esc(writableDirsVal)}</textarea>
+          <div class="ai-perm-note" data-perm-dir-note></div>
+        </div>
+      </div>`;
+    }
+
     const modeOpts = [
       canHeadless ? `<option value="headless" ${effMode === "headless" ? "selected" : ""}>后台唤起 (headless)</option>` : "",
       `<option value="wait" ${effMode === "wait" ? "selected" : ""}>桌面等待 (wait)</option>`,
@@ -1684,6 +1798,7 @@ function renderDrawer(view) {
         </div>
       </div>
       ${extraRow}
+      ${permBoxHtml}
       <div class="ai-hint">${hint}</div>
       ${conf?.length ? `<div class="warn">⚠ 该会话同时绑在：${esc(conf.join("、"))}</div>` : ""}
     </div>`;
@@ -1700,8 +1815,31 @@ function renderDrawer(view) {
     }
   }
 }
-$("#c-agents").onchange = e => {
+$("#c-agents").onchange = async e => {
   if (e.target.matches('[data-f="mode"]')) { syncDrawerPresence(); return; }
+  if (e.target.matches('[data-f="permission"]')) {
+    const sel = e.target;
+    const card = sel.closest(".ai-card");
+    const ai = card?.dataset.card || "";
+    const prev = sel.dataset.prevPerm || "standard";
+    const next = sel.value;
+    const wasAlreadyFull = savedAgentPerms[ai]?.permission === "full";
+    if (next === "full" && !wasAlreadyFull && !confirmedFullPermSet.has(ai)) {
+      const ok = await uiConfirm(
+        `确定要将 ${memberName(ai)} 设为「全开」权限吗？\n\n${FULL_PERM_CONFIRM_MSG}\n\n确认后需再点底部「保存设置」生效。`,
+        "⚠ 确认开启全开权限"
+      );
+      if (!ok) {
+        sel.value = prev;
+        syncDrawerCardControls();
+        return;
+      }
+      confirmedFullPermSet.add(ai);
+    }
+    sel.dataset.prevPerm = sel.value;
+    syncDrawerCardControls();
+    return;
+  }
   if (e.target.matches('[data-f="model-select"]')) {
     const card = e.target.closest(".ai-card");
     const customInp = card?.querySelector('[data-f="model-custom"]');
@@ -1781,6 +1919,18 @@ function collectDrawerCfg() {
     };
     const effSel = card.querySelector('[data-f="reasoningEffort"]');
     if (effSel) rec.reasoningEffort = effSel.value.trim();
+    const permSel = card.querySelector('[data-f="permission"]');
+    if (permSel) {
+      rec.permission = permSel.value;
+      const dirTa = card.querySelector('[data-f="writableDirs"]');
+      if (dirTa) rec.writableDirs = lines(dirTa.value);
+      const netChk = card.querySelector('[data-f="networkAccess"]');
+      if (netChk) rec.networkAccess = Boolean(netChk.checked);
+      const cmdInp = card.querySelector('[data-f="extraCommands"]');
+      if (cmdInp) {
+        rec.extraCommands = cmdInp.value.split(/[\r\n,，]+/).map(x => x.trim()).filter(Boolean);
+      }
+    }
     agents[ai] = rec;
   });
   return {
@@ -1819,8 +1969,36 @@ function collectDrawerSoftWarnings() {
   return warns;
 }
 
-async function saveDrawer(force = false, skipSoftWarn = false) {
+function collectUnconfirmedFullPermAgents() {
+  const list = [];
+  document.querySelectorAll("#c-agents .ai-card").forEach(card => {
+    const ai = card.dataset.card;
+    const mode = card.querySelector('[data-f="mode"]')?.value || "off";
+    const perm = card.querySelector('[data-f="permission"]')?.value || "";
+    if (mode !== "headless" || perm !== "full") return;
+    const saved = savedAgentPerms[ai];
+    const wasHeadlessFull = Boolean(saved && saved.mode === "headless" && saved.permission === "full");
+    if (!wasHeadlessFull && !confirmedFullPermSet.has(ai)) {
+      list.push(ai);
+    }
+  });
+  return list;
+}
+
+async function saveDrawer(force = false, skipSoftWarn = false, skipFullConfirm = false) {
   $("#c-err").textContent = "";
+  if (!skipFullConfirm) {
+    const fullPending = collectUnconfirmedFullPermAgents();
+    if (fullPending.length) {
+      const names = fullPending.map(memberName).join("、");
+      const ok = await uiConfirm(
+        `以下成员将以「全开」权限运行：${names}\n\n${FULL_PERM_CONFIRM_MSG}\n\n确认保存吗？`,
+        "⚠ 确认保存全开权限"
+      );
+      if (!ok) return;
+      for (const ai of fullPending) confirmedFullPermSet.add(ai);
+    }
+  }
   if (!skipSoftWarn) {
     const warns = collectDrawerSoftWarnings();
     if (warns.length) {
@@ -1840,13 +2018,13 @@ async function saveDrawer(force = false, skipSoftWarn = false) {
   } catch (e) {
     if (e.status === 409 && e.body?.conflicts?.length) {
       const desc = e.body.conflicts.map(h => `${memberName(h.ai)} 的会话已绑在房间「${h.rooms.join("、")}」`).join("\n");
-      if (await uiConfirm(`${desc}\n\n确定也绑到这里吗？`, "会话冲突确认")) return saveDrawer(true, true);
+      if (await uiConfirm(`${desc}\n\n确定也绑到这里吗？`, "会话冲突确认")) return saveDrawer(true, true, true);
       return;
     }
     $("#c-err").textContent = e.message;
   }
 }
-$("#c-save").onclick = () => saveDrawer(false, false);
+$("#c-save").onclick = () => saveDrawer(false, false, false);
 
 // ---- 成员与称呼管理弹窗（F4a：浏览器直开与房间设置均可进入）----
 const DRIVER_OPTS = [
@@ -2683,6 +2861,7 @@ async function loadStatus() {
     if (st.user || st.members) applyMembersData(st.user, st.members);
     if (st.modelRules) applyModelRules(st.modelRules);
     if (st.driverEfforts && typeof st.driverEfforts === "object") driverEffortsMap = st.driverEfforts;
+    if (st.driverPermissions && typeof st.driverPermissions === "object") driverPermissionsMap = st.driverPermissions;
     if (st.codexCache) applyCodexCache(st.codexCache);
     if (st.modelPresets) applyModelPresets(st.modelPresets);
     $("#setup-bar").classList.toggle("show", Boolean(st.needsSetup) && !setupDismissed);
